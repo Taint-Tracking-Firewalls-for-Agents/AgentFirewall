@@ -282,3 +282,16 @@ agent-firewall/
     test_verify.py           Formal policy verifier and linter tests
     test_app.py              Streamlit AppTest tests (including Break It lab)
 ```
+
+## Copyright and License
+
+`Copyright (c) 2026 Mohan Mallempudi and Vignesh Koustubha Dhar Appana. All Rights Reserved.`
+
+- **Maintainers & Ownership:** AgentFirewall is maintained by **Mohan Mallempudi** and **Vignesh Koustubha Dhar Appana**, who hold equal ownership of the project.
+- **All Rights Reserved:** All original AgentFirewall project materials—including source code, documentation, architecture, and designs—are protected by applicable copyright laws under an **All Rights Reserved** model.
+- **Restrictions:** Except for permissions expressly provided under GitHub's Terms of Service for public repositories, no additional permission or license is granted for unauthorized copying, modification, reproduction, redistribution, sublicensing, publication, or commercial exploitation.
+- **Third-Party Dependencies:** Third-party components and dependencies remain subject to their respective licenses and terms.
+- **Permission Requests:** Any requests for rights or permissions beyond the terms above require prior written approval from **both** copyright holders.
+
+See the root [LICENSE](LICENSE) file for the complete copyright and licensing notice.
+
