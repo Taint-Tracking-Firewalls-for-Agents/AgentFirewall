@@ -79,51 +79,14 @@ AgentFirewall shifts enforcement from *inspecting text intent* to *tracking data
 
 ## Architecture Overview
 
-```mermaid
-flowchart TB
-    subgraph S1["1. Inputs & Provenance Labeling"]
-        direction LR
-        U["User Prompt<br/>(TRUSTED)"]
-        E["External Content<br/>Webpages · Emails · Files<br/>(UNTRUSTED)"]
-    end
-
-    subgraph S2["2. Agent Loop & Session Context"]
-        direction LR
-        A["AI Agent<br/>(Scripted Harness or Live LLM)"]
-        T["Taint & Provenance Tracker<br/>(Session Taint + Argument Trust)"]
-    end
-
-    subgraph S3["3. Single Enforcement Boundary"]
-        G{"Firewall Guard & Policy Engine<br/>(Stage 1 Taint / Stage 2 Provenance)"}
-    end
-
-    subgraph S4["4. Sandboxed Execution & Audit"]
-        direction LR
-        S["Simulated Sandbox<br/>(Isolated Mock Execution)"]
-        H["Approval Callback<br/>(Explicit Confirmation)"]
-        L["Event Log & UI Telemetry"]
-    end
-
-    U --> A
-    U -. "Trusted input" .-> T
-    E -->|"Marks context UNTRUSTED"| T
-    A -->|"Proposed tool call"| G
-    T --> G
-
-    G -->|"ALLOW"| S
-    G -->|"ASK"| H
-    G -->|"BLOCK"| L
-
-    H -->|"Approved"| S
-    H -->|"Denied"| L
-    S -->|"Labeled output (TRUSTED / UNTRUSTED)"| T
-    S -->|"Execution record"| L
-```
+<p align="center">
+  <img src="benchmarks/results/architecture_diagram.png" alt="AgentFirewall Architecture — Trusted vs. Untrusted Inputs, Taint &amp; Provenance Tracker, Guard Boundary, and Simulated Sandbox" width="95%" />
+</p>
 
 **How execution flows step by step:**
-1. **Inputs & Provenance Labeling:** Direct user instructions enter as `TRUSTED`, while webpages, emails, and external outputs enter as `UNTRUSTED` and mark the active session tainted.
-2. **Interception at `Guard`:** Every proposed tool call must cross a single enforcement boundary before execution, where the guard evaluates policy rules alongside session taint and argument provenance.
-3. **Verdict & Audit:** Safe or verified calls proceed (`ALLOW`), medium-risk mutations trigger the approval callback (`ASK`), and untrusted high-risk calls are halted (`BLOCK`), with every decision written to the trace log.
+1. **Inputs & Channel Labeling:** Direct user tasks enter as `TRUSTED`, while external webpages, emails, and files enter as `UNTRUSTED` and mark the active session tainted in the separate **Taint & Provenance Tracker**.
+2. **Single Guard Enforcement Boundary:** Every tool call proposed by the **AI Agent** must pass through `Guard`, which evaluates declarative YAML policies alongside session taint and argument provenance (`Stage 1` strict context taint blocking vs. `Stage 2` provenance verification for benign user-originated targets).
+3. **Verdicts, Simulated Sandbox & Audit Logging:** Safe or verified calls proceed (`ALLOW`) inside the isolated mock `Sandbox` (recording simulated actions and returning labeled output), medium-risk writes pause for approval callback (`ASK`), and untrusted high-risk calls halt pre-execution (`BLOCK`), with every verdict and taint root logged to the audit trace.
 
 ---
 
