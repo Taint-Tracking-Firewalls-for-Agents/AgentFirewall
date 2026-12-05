@@ -1,10 +1,10 @@
 # AgentFirewall
 
-> **Know what influenced your AI. Control what it can do.**
+> **The security layer between your AI agents and the tools they can access.**
 
-**AgentFirewall** is a deterministic data-provenance security layer that sits between an AI agent and its tools. Instead of guessing whether incoming text looks malicious, it tracks whether untrusted external data has entered the agent's context and enforces declarative **ALLOW**, **ASK**, or **BLOCK** policies before sensitive tool calls execute.
+**AgentFirewall** is a deterministic data-provenance security layer that monitors what influenced an AI agent and controls which tool calls can execute. Instead of guessing whether incoming text looks malicious, it tracks whether untrusted external data has entered the agent's context and enforces declarative **ALLOW**, **ASK**, or **BLOCK** policies before sensitive tool calls run.
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Streamlit%20App-0B7A4B?style=flat-square)](https://agentfirewall.streamlit.app/)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Streamlit%20App-0B7A4B?style=flat-square)](https://agentfirewall.streamlit.app/?embed=true)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-1B5FD6?style=flat-square)](https://www.python.org/)
 [![UI](https://img.shields.io/badge/Dashboard-Streamlit-FF4B4B?style=flat-square)](https://streamlit.io/)
 [![LLM Engine](https://img.shields.io/badge/LLM-NVIDIA%20Nemotron%20%2F%20OpenRouter-76B900?style=flat-square)](https://openrouter.ai/)
@@ -15,10 +15,10 @@
 ---
 
 <p align="center">
-  <img src="benchmarks/results/screenshot_desktop_dark.png" alt="AgentFirewall Cockpit Dashboard" width="90%" />
+  <img src="benchmarks/results/screenshot_desktop_light.png" alt="AgentFirewall Cockpit Dashboard (Light Theme)" width="90%" />
 </p>
 <p align="center">
-  <em>AgentFirewall interactive cockpit showing execution telemetry, trace inspection, and tool policy enforcement (captured from an earlier dashboard build).</em>
+  <em>AgentFirewall interactive dashboard (Mint &amp; Navy Light Theme; Dark Theme also included) showing execution telemetry, scenario tracing, and tool-policy enforcement.</em>
 </p>
 
 ---
@@ -98,7 +98,7 @@ All tool execution requests flow through a single interception boundary (`Guard`
 | **Hardened Provenance Verification (`v2`)** | Implemented | Replaces an earlier baseline provenance check (`v1`) with hardened provenance verification (`v2`) to reduce argument-spoofing and aliasing gaps. |
 | **Simulated Tool Sandbox** | Implemented (Mock) | Safe simulated execution for file operations, webpage reads, email outbox logging, HTTP POST logging, shell command logging, and deletion logging. |
 | **User-in-the-Loop Approval Hook** | Implemented (Callback) | Policy `ASK` verdicts invoke a configurable approval callback (`SimulatedUser` in benign benchmarks; auto-denied in Live Email Inbox). Interactive mid-run UI approval pop-ups are not yet implemented. |
-| **7-Page Streamlit Cockpit** | Implemented | Interactive dashboard ([live demo](https://agentfirewall.streamlit.app/)) with Overview runner, Side-by-Side OFF vs. ON comparison, Agent Monitoring, Threat Detection, Break It lab, Live Email Inbox, Event Logs, and Policy viewer. |
+| **7-Page Streamlit Cockpit** | Implemented | Interactive dashboard ([live demo](https://agentfirewall.streamlit.app/?embed=true)) with Overview runner, Side-by-Side OFF vs. ON comparison, Agent Monitoring, Threat Detection, Break It lab, Live Email Inbox, Event Logs, and Policy overview. |
 | **Dual Agent Evaluation** | Implemented | Supports both a deterministic offline `scripted` test harness and an OpenAI-compatible live LLM engine (configured for NVIDIA Nemotron 3.5 via OpenRouter with SHA-256 disk caching, retries, and request caps). |
 | **Live Email Inbox Scanner** | Real Read / Mock Action | **Important distinction:** Connects via SSL/IMAP to read real emails when credentials are configured, then evaluates the message inside the isolated **mock `Sandbox`** against synthetic local fixture data. **No real emails are sent and no host commands execute.** |
 | **Red-Team Fuzzer & Policy Verifier** | Implemented | Automated 109-case mutation test suite (`v1` vs. `v2`) and bounded exhaustive policy verification over the simulator model. |
@@ -112,7 +112,7 @@ All tool execution requests flow through a single interception boundary (`Guard`
 4. **Break It (Red Team):** Test custom or preset adversarial arguments interactively and observe baseline (`v1`) vs. hardened (`v2`) verdicts in real time.
 5. **Live Email Inbox:** Poll configured Gmail folders (`Inbox`, `Spam/Junk`, `All Mail`) via IMAP and compare deterministic vs. Nemotron LLM behavior safely inside the sandbox.
 6. **Event Logs:** Search and filter session or benchmark audit traces by event type, verdict (`ALLOW`, `BLOCK`, `ASK`), and keyword.
-7. **Policy & Settings:** Inspect active enforcement mode (`stage2`, `stage1`, `off`), Stage 1 vs. Stage 2 trade-offs, and the read-only YAML policy configuration.
+7. **Policy & Settings:** Inspect active enforcement mode (`stage2`, `stage1`, `off`), Stage 1 vs. Stage 2 trade-offs, and the conceptual policy model.
 
 </details>
 

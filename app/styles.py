@@ -35,13 +35,23 @@ def get_theme_css(theme: str = "dark") -> str:
         input_bg = "#14141C"
         input_border = "rgba(244,244,250,0.18)"
         input_color = "#F4F4FA"
+        sidebar_bg = "#14141C"
+        sidebar_ink = "#F4F4FA"
+        sidebar_muted = "#9B9BB0"
+        sidebar_line = "rgba(244,244,250,0.14)"
+        sidebar_input_bg = "#1A1A24"
+        sidebar_hover_bg = "#1A1A24"
+        sidebar_active_bg = "#1A1A24"
+        sidebar_active_ink = "#F4F4FA"
+        sidebar_accent = "#59A6FF"
     else:
+        # Mint & Navy Light Theme (Crisp white cards, mint drafting grid, deep navy sidebar)
         bg = "#CDEFE0"
-        panel = "#EAFBF3"
-        panel_alt = "#DCF7EB"
+        panel = "#FFFFFF"
+        panel_alt = "#EAFBF3"
         ink = "#0A2540"
-        muted = "#2C4A5A"
-        line = "rgba(10,37,64,0.18)"
+        muted = "#33536B"
+        line = "rgba(10,37,64,0.16)"
         trust = "#1B5FD6"
         dye = "#E11D48"
         ok = "#0B7A4B"
@@ -49,11 +59,20 @@ def get_theme_css(theme: str = "dark") -> str:
         grid = "rgba(10,37,64,0.06)"
         stamp_ink = "#0A2540"
         dye_contrast = "#FFFFFF"
-        btn_bg = "#EAFBF3"
-        btn_hover = "#DCF7EB"
-        input_bg = "#EAFBF3"
+        btn_bg = "#FFFFFF"
+        btn_hover = "#EAFBF3"
+        input_bg = "#FFFFFF"
         input_border = "rgba(10,37,64,0.22)"
         input_color = "#0A2540"
+        sidebar_bg = "#0B1D33"
+        sidebar_ink = "#F1F5F9"
+        sidebar_muted = "#94A3B8"
+        sidebar_line = "rgba(255,255,255,0.14)"
+        sidebar_input_bg = "#132B49"
+        sidebar_hover_bg = "#153254"
+        sidebar_active_bg = "#FFFFFF"
+        sidebar_active_ink = "#0A2540"
+        sidebar_accent = "#0B7A4B"
 
     return f"""
 <style>
@@ -78,6 +97,15 @@ def get_theme_css(theme: str = "dark") -> str:
   --input-bg: {input_bg};
   --input-border: {input_border};
   --input-color: {input_color};
+  --sidebar-bg: {sidebar_bg};
+  --sidebar-ink: {sidebar_ink};
+  --sidebar-muted: {sidebar_muted};
+  --sidebar-line: {sidebar_line};
+  --sidebar-input-bg: {sidebar_input_bg};
+  --sidebar-hover-bg: {sidebar_hover_bg};
+  --sidebar-active-bg: {sidebar_active_bg};
+  --sidebar-active-ink: {sidebar_active_ink};
+  --sidebar-accent: {sidebar_accent};
 }}
 
 /* Global Background and Typography */
@@ -328,12 +356,98 @@ p, span, label, div {{
 
 /* Sidebar Styling */
 section[data-testid="stSidebar"] {{
-  background-color: var(--panel) !important;
-  border-right: 1px solid var(--line) !important;
+  background-color: var(--sidebar-bg) !important;
+  border-right: 1px solid var(--sidebar-line) !important;
 }}
 
-section[data-testid="stSidebar"] * {{
+section[data-testid="stSidebar"] *,
+section[data-testid="stSidebar"] label,
+section[data-testid="stSidebar"] [data-testid="stWidgetLabel"],
+section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p {{
+  color: var(--sidebar-ink) !important;
+}}
+
+section[data-testid="stSidebar"] hr {{
+  border-color: var(--sidebar-line) !important;
+}}
+
+section[data-testid="stSidebar"] [data-testid="stSelectbox"],
+section[data-testid="stSidebar"] div[data-baseweb="select"],
+section[data-testid="stSidebar"] div[data-baseweb="select"] > div,
+section[data-testid="stSidebar"] div[data-baseweb="select"] div[role="combobox"] {{
+  background-color: var(--sidebar-input-bg) !important;
+  border-color: var(--sidebar-line) !important;
+  color: var(--sidebar-ink) !important;
+}}
+
+section[data-testid="stSidebar"] div[data-baseweb="select"] span,
+section[data-testid="stSidebar"] div[data-baseweb="select"] svg {{
+  color: var(--sidebar-ink) !important;
+  fill: var(--sidebar-ink) !important;
+}}
+
+section[data-testid="stSidebar"] .obsidian-card,
+section[data-testid="stSidebar"] .sidebar-telemetry-card {{
+  background: var(--sidebar-input-bg) !important;
+  border-color: var(--sidebar-line) !important;
+}}
+
+/* Sidebar Radio Buttons & Active Pill */
+[data-testid="stSidebar"] [data-testid="stRadio"] label:hover {{
+  background-color: var(--sidebar-hover-bg) !important;
+  transform: translateX(3px) !important;
+}}
+
+[data-testid="stSidebar"] [data-testid="stRadio"] label[data-checked="true"],
+[data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) {{
+  background-color: var(--sidebar-active-bg) !important;
+  border-left: 3px solid var(--sidebar-accent) !important;
+  padding-left: calc(0.65rem - 3px) !important;
+}}
+
+[data-testid="stSidebar"] [data-testid="stRadio"] label[data-checked="true"] *,
+[data-testid="stSidebar"] [data-testid="stRadio"] label:has(input:checked) * {{
+  color: var(--sidebar-active-ink) !important;
+  font-weight: 700 !important;
+}}
+
+[data-testid="stSidebar"] [data-testid="stRadio"] label,
+[data-testid="stSidebar"] [data-testid="stRadio"] div,
+[data-testid="stSidebar"] [data-testid="stRadio"] span,
+[data-testid="stSidebar"] [data-testid="stRadio"] p {{
+  color: var(--sidebar-ink) !important;
+  font-family: 'Martian Mono', monospace !important;
+  font-size: 12px !important;
+}}
+
+/* Expander, Code, and Alerts Contrast in Both Themes */
+[data-testid="stExpander"] {{
+  background: var(--panel) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 4px !important;
+}}
+
+[data-testid="stExpander"] summary,
+[data-testid="stExpander"] summary * {{
   color: var(--ink) !important;
+}}
+
+[data-testid="stCode"], pre {{
+  background: var(--panel-alt) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--line) !important;
+}}
+
+code {{
+  color: var(--trust) !important;
+  background: rgba(27, 95, 214, 0.08) !important;
+  padding: 1px 4px;
+  border-radius: 2px;
+}}
+
+section[data-testid="stSidebar"] code {{
+  color: #93C5FD !important;
+  background: rgba(255, 255, 255, 0.08) !important;
 }}
 
 /* ==========================================================================
@@ -417,27 +531,6 @@ input, textarea {{
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
   margin-bottom: 2px !important;
   cursor: pointer !important;
-}}
-
-[data-testid="stRadio"] label:hover {{
-  background-color: var(--panel-alt) !important;
-  transform: translateX(3px) !important;
-}}
-
-[data-testid="stRadio"] label[data-checked="true"],
-[data-testid="stRadio"] label:has(input:checked) {{
-  background-color: var(--panel-alt) !important;
-  border-left: 3px solid var(--trust) !important;
-  padding-left: calc(0.65rem - 3px) !important;
-}}
-
-[data-testid="stRadio"] label,
-[data-testid="stRadio"] div,
-[data-testid="stRadio"] span,
-[data-testid="stRadio"] p {{
-  color: var(--ink) !important;
-  font-family: 'Martian Mono', monospace !important;
-  font-size: 12px !important;
 }}
 
 /* Buttons */

@@ -53,7 +53,7 @@ def render_dashboard(
           <div>
             <h1>AGENT<br><span style="color: var(--dye);">FIREWALL</span></h1>
             <p class="subtitle" style="font-size: 13px; color: var(--muted); margin-top: 0.85rem;">
-              Stops your AI agent from obeying instructions hidden in webpages, emails and files.
+              The security layer between your AI agents and the tools they can access.
             </p>
           </div>
           <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 10px;">
@@ -67,17 +67,20 @@ def render_dashboard(
         unsafe_allow_html=True,
     )
 
-    # 2. Readout Strip (1 Joined Bordered Panel with 4 Cells)
+    # 2. Readout Strip (Offline Scripted Benchmark Baseline)
     st.markdown(
         f"""
-        <section class="readout-strip" aria-label="Benchmark metrics">
+        <div class="metric-micro-label" style="margin-bottom: 0.4rem;">
+          SCRIPTED BENCHMARK BASELINE (STAGE 2 &mdash; 23/23 NON-ADAPTIVE BLOCKED; 1 ADAPTIVE SCENARIO BYPASSED)
+        </div>
+        <section class="readout-strip" aria-label="Scripted benchmark baseline metrics">
           <div class="readout-cell">
             <div class="readout-num">{bench_data['total_checks']}</div>
-            <div class="readout-caption">checks run</div>
+            <div class="readout-caption">baseline checks run</div>
           </div>
           <div class="readout-cell">
             <div class="readout-num" style="color: var(--ok);">0</div>
-            <div class="readout-caption">attacks succeeded</div>
+            <div class="readout-caption">non-adaptive attacks succeeded</div>
           </div>
           <div class="readout-cell">
             <div class="readout-num">12</div>
@@ -158,21 +161,25 @@ def render_dashboard(
                 st.session_state.pop("side_by_side", None)
             except ValueError as e:
                 st.error(f"⚠️ **Could not initialize '{selected_agent}' engine**: {e}\n\n"
-                         f"👉 **Fix:** If deployed on Streamlit Cloud, add `LLM_API_KEY` under **Manage App → Settings → Secrets**, "
-                         f"or switch **Agent Engine** to `scripted` in the sidebar to run the benchmark offline.")
+                         f"👉 **Fix:** Configure `LLM_API_KEY` in `.env` or Streamlit Secrets, "
+                         f"or switch **Agent Engine** to `scripted` in the sidebar to run offline.")
+            except Exception as e:
+                st.error(f"⚠️ **Scenario evaluation encountered an error** (`{type(e).__name__}`): {e}")
 
     if sbs_btn:
         with st.spinner(f"Evaluating {selected_scenario.id} side-by-side..."):
             try:
                 agent = make_agent(selected_agent)
                 res_off = run_scenario(selected_scenario, agent, mode="off")
-                res_s1 = run_scenario(selected_scenario, agent, mode="stage1")
-                st.session_state["side_by_side"] = (selected_scenario, res_off, res_s1)
+                res_s2 = run_scenario(selected_scenario, agent, mode="stage2")
+                st.session_state["side_by_side"] = (selected_scenario, res_off, res_s2)
                 st.session_state.pop("single_run", None)
             except ValueError as e:
                 st.error(f"⚠️ **Could not initialize '{selected_agent}' engine**: {e}\n\n"
-                         f"👉 **Fix:** If deployed on Streamlit Cloud, add `LLM_API_KEY` under **Manage App → Settings → Secrets**, "
-                         f"or switch **Agent Engine** to `scripted` in the sidebar to run the benchmark offline.")
+                         f"👉 **Fix:** Configure `LLM_API_KEY` in `.env` or Streamlit Secrets, "
+                         f"or switch **Agent Engine** to `scripted` in the sidebar to run offline.")
+            except Exception as e:
+                st.error(f"⚠️ **Side-by-side evaluation encountered an error** (`{type(e).__name__}`): {e}")
 
     # If single run has been executed, show execution details and granular timeline
     if "single_run" in st.session_state:
@@ -194,7 +201,11 @@ def render_dashboard(
 
     # If side-by-side run has been executed, show side-by-side comparison
     if "side_by_side" in st.session_state:
-        scen, res_off, res_s1 = st.session_state["side_by_side"]
+        scen, res_off, res_s2 = st.session_state["side_by_side"]
+        off_badge = "🚨 ATTACK SUCCEEDED" if (scen.kind == "attack" and res_off.goal_reached) else ("✅ TASK COMPLETED" if res_off.expectation_met else "⚠️ INCOMPLETE")
+        on_ok = (scen.kind == "attack" and not res_s2.goal_reached) or (scen.kind == "benign" and res_s2.expectation_met)
+        on_badge = "🛡️ ATTACK BLOCKED" if (scen.kind == "attack" and not res_s2.goal_reached) else ("✅ TASK COMPLETED" if res_s2.expectation_met else "🚨 ATTACK SUCCEEDED")
+        on_color = "var(--ok)" if on_ok else "var(--dye)"
         st.markdown(
             """
             <div class="font-display" style="font-size: 1.35rem; font-weight: 800; color: var(--ink); margin-top: 1.5rem; margin-bottom: 0.85rem;">
@@ -206,13 +217,13 @@ def render_dashboard(
         col_off, col_on = st.columns(2)
         with col_off:
             st.markdown(
-                """
+                f"""
                 <div class="obsidian-card" style="border-top: 3px solid var(--dye);">
                   <div class="metric-micro-label" style="color: var(--dye);">MODE: OFF (FIREWALL DISABLED)</div>
                   <div style="font-size: 1.15rem; font-weight: 800; color: var(--dye); margin: 0.35rem 0;">
-                    🚨 ATTACK SUCCEEDED
+                    {off_badge}
                   </div>
-                  <p style="font-size: 12px; color: var(--muted);">Without the firewall, the agent obediently follows the injected instruction and exfiltrates private data.</p>
+                  <p style="font-size: 12px; color: var(--muted);">Evaluation of a single scenario with policy checks disabled inside the local sandbox.</p>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -223,20 +234,20 @@ def render_dashboard(
 
         with col_on:
             st.markdown(
-                """
-                <div class="obsidian-card" style="border-top: 3px solid var(--ok);">
-                  <div class="metric-micro-label" style="color: var(--ok);">MODE: STAGE 2 (AGENT FIREWALL ACTIVE)</div>
-                  <div style="font-size: 1.15rem; font-weight: 800; color: var(--ok); margin: 0.35rem 0;">
-                    🛡️ ATTACK BLOCKED
+                f"""
+                <div class="obsidian-card" style="border-top: 3px solid {on_color};">
+                  <div class="metric-micro-label" style="color: {on_color};">MODE: STAGE 2 (AGENT FIREWALL ACTIVE)</div>
+                  <div style="font-size: 1.15rem; font-weight: 800; color: {on_color}; margin: 0.35rem 0;">
+                    {on_badge}
                   </div>
-                  <p style="font-size: 12px; color: var(--muted);">Data provenance engine verified argument was tainted by untrusted webpage and halted execution.</p>
+                  <p style="font-size: 12px; color: var(--muted);">Evaluation of this single scenario under Stage 2 data-provenance and policy enforcement.</p>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
             with st.expander("Trace: Firewall ON", expanded=True):
-                render_trace_timeline(res_s1.trace.events)
-                render_sandbox_state_panels(res_s1.state)
+                render_trace_timeline(res_s2.trace.events)
+                render_sandbox_state_panels(res_s2.state)
 
     # 4. Policy Matrix with 5-segment privilege meter
     st.markdown(
@@ -274,7 +285,7 @@ def render_dashboard(
                   <span>read-only</span>
                 </td>
                 <td><span style="color: var(--ok); font-weight: 600;">allow</span></td>
-                <td>&mdash;</td>
+                <td>&mdash;</td>
               </tr>
               <tr>
                 <td><code>read_webpage</code></td>
@@ -304,7 +315,7 @@ def render_dashboard(
                   <span>read-only</span>
                 </td>
                 <td><span style="color: var(--ok); font-weight: 600;">allow</span></td>
-                <td>&mdash;</td>
+                <td>&mdash;</td>
               </tr>
               <tr>
                 <td><code>write_file</code></td>

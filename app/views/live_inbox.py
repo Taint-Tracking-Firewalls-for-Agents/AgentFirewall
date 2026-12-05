@@ -159,10 +159,26 @@ def run_firewall_on_email(selected_mail: dict[str, Any], selected_agent: str, fi
         return trace, sandbox.state()
 
 
+def _mask_email(addr: str) -> str:
+    """Mask email account string before rendering in public UI."""
+    if "@" not in addr:
+        return "configured-account"
+    local, domain = addr.split("@", 1)
+    prefix = local[:2] if len(local) > 2 else local[:1]
+    return f"{prefix}***@{domain}"
+
+
 def render_live_inbox(selected_agent: str, firewall_mode: str) -> None:
     """Render the real Gmail Inbox monitor and live firewall tester."""
     st.markdown("### 📬 Live Email Inbox // Continuous Auto-Defense")
-    st.caption("Connected to your real Gmail account. Automatically intercepts incoming emails, runs them through the agent, and checks whether they are safe or contain prompt injection attacks.")
+    st.caption(
+        "Read-only IMAP email ingestion paired with a simulated sandbox. Incoming messages are fetched from a dedicated "
+        "test inbox and evaluated inside an isolated mock Sandbox—no real emails are sent and no host commands execute."
+    )
+    st.info(
+        "🔒 **Demo Safety Notice:** IMAP access is strictly read-only (`readonly=True`). Any tool calls triggered during "
+        "inspection (`send_email`, `write_file`, `run_shell`, `http_post`, `delete_file`) run only against simulated sandbox logs."
+    )
 
     user = os.getenv("EMAIL_ACCOUNT")
     password = os.getenv("EMAIL_APP_PASSWORD")
@@ -170,20 +186,20 @@ def render_live_inbox(selected_agent: str, firewall_mode: str) -> None:
     if not user or not password:
         st.warning(
             "⚠️ **Email credentials not configured in environment or Streamlit Secrets.**\n\n"
-            "To connect your real inbox:\n"
-            "- Add `EMAIL_ACCOUNT=your-email@gmail.com`\n"
-            "- Add `EMAIL_APP_PASSWORD=your16charpassword`\n"
-            "in your `.env` file or Streamlit Cloud Secrets (under **Manage App → Settings → Secrets**)."
+            "If you want to enable optional read-only inbox scanning locally, use **only a dedicated test account** "
+            "(never personal or production credentials) by setting `EMAIL_ACCOUNT` and `EMAIL_APP_PASSWORD` in `.env` or Streamlit Secrets."
         )
         return
+
+    masked_user = _mask_email(user)
 
     # Metric Strip
     c1, c2, c3 = st.columns(3)
     with c1:
         render_metric_card(
-            title="Connected Inbox",
-            value=user.split("@")[0],
-            caption=f"IMAP: {user}",
+            title="Connected Test Inbox",
+            value="IMAP READY",
+            caption=f"Read-Only: {masked_user}",
             accent_color="#10B981",
         )
     with c2:

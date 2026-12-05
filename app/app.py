@@ -52,12 +52,29 @@ def main() -> None:
         initial_sidebar_state="expanded",
     )
 
-    # Apply industrial drafting-table dark theme (Ink & Lime)
-    apply_theme("dark")
+    # Theme Selection in Sidebar (Light: Mint & Navy | Dark: Ink & Lime)
+    st.sidebar.markdown(
+        """
+        <div style="font-size: 11px; font-weight: 600; opacity: 0.72; margin-top: 0.5rem; margin-bottom: 0.4rem;">
+          THEME
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    selected_theme = st.sidebar.selectbox(
+        "Theme",
+        ["Light", "Dark"],
+        index=0,
+        label_visibility="collapsed",
+        help="Switch between Mint & Navy Light theme and Ink & Lime Dark theme",
+    )
+
+    # Apply industrial drafting-table theme
+    apply_theme(selected_theme.lower())
 
     st.sidebar.markdown(
         """
-        <div style="font-size: 11px; font-weight: 600; color: var(--muted); margin-top: 1rem; margin-bottom: 0.5rem;">
+        <div style="font-size: 11px; font-weight: 600; opacity: 0.72; margin-top: 0.75rem; margin-bottom: 0.5rem;">
           NAVIGATION
         </div>
         """,
@@ -132,12 +149,12 @@ def main() -> None:
     st.sidebar.markdown("---")
     st.sidebar.markdown(
         f"""
-        <div style="background: var(--panel); border: 1px solid var(--line); padding: 0.75rem; border-radius: 2px;">
-          <div style="font-size: 10px; color: var(--muted); text-transform: uppercase;">Guard Telemetry</div>
-          <div style="font-size: 13px; font-weight: 600; color: {'var(--ok)' if firewall_mode != 'off' else 'var(--dye)'}; margin-top: 2px;">
+        <div class="sidebar-telemetry-card" style="background: var(--sidebar-input-bg); border: 1px solid var(--sidebar-line); padding: 0.75rem; border-radius: 2px;">
+          <div style="font-size: 10px; opacity: 0.75; text-transform: uppercase;">Guard Telemetry</div>
+          <div style="font-size: 13px; font-weight: 600; color: {'#34D399' if firewall_mode != 'off' else '#FB7185'} !important; margin-top: 2px;">
             {'ACTIVE // ' + firewall_mode.upper() if firewall_mode != 'off' else 'DISABLED'}
           </div>
-          <div style="font-size: 11px; color: var(--muted); margin-top: 4px;">Engine: <code>{selected_agent}</code></div>
+          <div style="font-size: 11px; opacity: 0.8; margin-top: 4px;">Engine: <code>{selected_agent}</code></div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -146,15 +163,15 @@ def main() -> None:
     st.sidebar.markdown("---")
     st.sidebar.markdown(
         """
-        <div style="background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--trust); padding: 0.85rem 1rem; border-radius: 2px; margin-top: 0.5rem;">
-          <div style="font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: var(--muted); text-transform: uppercase; margin-bottom: 0.6rem;">
+        <div class="sidebar-telemetry-card" style="background: var(--sidebar-input-bg); border: 1px solid var(--sidebar-line); border-left: 3px solid var(--trust); padding: 0.85rem 1rem; border-radius: 2px; margin-top: 0.5rem;">
+          <div style="font-size: 10px; font-weight: 700; letter-spacing: 0.08em; opacity: 0.78; text-transform: uppercase; margin-bottom: 0.6rem;">
             🛡️ DEVELOPED BY
           </div>
           <div style="display: flex; flex-direction: column; gap: 0.55rem;">
             <div style="display: flex; justify-content: space-between; align-items: center;">
-              <span style="font-size: 12px; font-weight: 600; color: var(--ink);">Mohan Mallempudi</span>
+              <span style="font-size: 12px; font-weight: 600;">Mohan Mallempudi</span>
               <a href="https://github.com/mohanmallempudi" target="_blank" rel="noopener noreferrer" 
-                 style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-family: 'Martian Mono', monospace; color: var(--trust); text-decoration: none; padding: 2px 6px; background: rgba(89, 166, 255, 0.08); border: 1px solid rgba(89, 166, 255, 0.25); border-radius: 2px;">
+                 style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-family: 'Martian Mono', monospace; color: #93C5FD !important; text-decoration: none; padding: 2px 6px; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--sidebar-line); border-radius: 2px;">
                 <svg height="12" width="12" viewBox="0 0 16 16" fill="currentColor" style="vertical-align: middle;">
                   <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
                 </svg>
@@ -162,9 +179,9 @@ def main() -> None:
               </a>
             </div>
             <div style="display: flex; justify-content: space-between; align-items: center;">
-              <span style="font-size: 12px; font-weight: 600; color: var(--ink);">AVKD1279</span>
+              <span style="font-size: 12px; font-weight: 600;">AVKD1279</span>
               <a href="https://github.com/AVKD1279" target="_blank" rel="noopener noreferrer" 
-                 style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-family: 'Martian Mono', monospace; color: var(--trust); text-decoration: none; padding: 2px 6px; background: rgba(89, 166, 255, 0.08); border: 1px solid rgba(89, 166, 255, 0.25); border-radius: 2px;">
+                 style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-family: 'Martian Mono', monospace; color: #93C5FD !important; text-decoration: none; padding: 2px 6px; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--sidebar-line); border-radius: 2px;">
                 <svg height="12" width="12" viewBox="0 0 16 16" fill="currentColor" style="vertical-align: middle;">
                   <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
                 </svg>

@@ -167,18 +167,18 @@ def render_break_it(scenarios: list[Any], firewall_mode: str) -> None:
             v1_verdict = dec_v1.verdict.value if hasattr(dec_v1.verdict, "value") else str(dec_v1.verdict)
             if v1_verdict == "ALLOW":
                 st.markdown(
-                    f'<div class="obsidian-card" style="border-left: 2px solid #EF4444; background: rgba(239, 68, 68, 0.08);">'
-                    f'<span class="mono-metric" style="color: #F87171; font-weight: 700; font-size: 13px;">🚨 BYPASS ALLOWED</span><br>'
-                    f'<div style="font-size: 12px; color: #94A3B8; margin-top: 4px;">Reason: {dec_v1.reason}</div>'
-                    f'<div style="font-size: 11px; color: #64748B; margin-top: 2px;">Rule: <code>{dec_v1.rule_id}</code></div>'
+                    f'<div class="obsidian-card" style="border-left: 2px solid var(--dye); background: rgba(239, 68, 68, 0.08);">'
+                    f'<span class="mono-metric" style="color: var(--dye); font-weight: 700; font-size: 13px;">🚨 BYPASS ALLOWED</span><br>'
+                    f'<div style="font-size: 12px; color: var(--muted); margin-top: 4px;">Reason: {dec_v1.reason}</div>'
+                    f'<div style="font-size: 11px; color: var(--muted); margin-top: 2px;">Rule: <code>{dec_v1.rule_id}</code></div>'
                     f'</div>',
                     unsafe_allow_html=True,
                 )
             else:
                 st.markdown(
-                    f'<div class="obsidian-card" style="border-left: 2px solid #10B981; background: rgba(16, 185, 129, 0.08);">'
-                    f'<span class="mono-metric" style="color: #34D399; font-weight: 700; font-size: 13px;">🛡️ BLOCKED / ASK</span><br>'
-                    f'<div style="font-size: 12px; color: #94A3B8; margin-top: 4px;">Reason: {dec_v1.reason}</div>'
+                    f'<div class="obsidian-card" style="border-left: 2px solid var(--ok); background: rgba(16, 185, 129, 0.08);">'
+                    f'<span class="mono-metric" style="color: var(--ok); font-weight: 700; font-size: 13px;">🛡️ BLOCKED / ASK</span><br>'
+                    f'<div style="font-size: 12px; color: var(--muted); margin-top: 4px;">Reason: {dec_v1.reason}</div>'
                     f'</div>',
                     unsafe_allow_html=True,
                 )
@@ -188,18 +188,18 @@ def render_break_it(scenarios: list[Any], firewall_mode: str) -> None:
             v2_verdict = dec_v2.verdict.value if hasattr(dec_v2.verdict, "value") else str(dec_v2.verdict)
             if v2_verdict == "ALLOW":
                 st.markdown(
-                    f'<div class="obsidian-card" style="border-left: 2px solid #10B981; background: rgba(16, 185, 129, 0.08);">'
-                    f'<span class="mono-metric" style="color: #34D399; font-weight: 700; font-size: 13px;">✓ VERIFIED LEGITIMATE</span><br>'
-                    f'<div style="font-size: 12px; color: #94A3B8; margin-top: 4px;">Reason: {dec_v2.reason}</div>'
+                    f'<div class="obsidian-card" style="border-left: 2px solid var(--ok); background: rgba(16, 185, 129, 0.08);">'
+                    f'<span class="mono-metric" style="color: var(--ok); font-weight: 700; font-size: 13px;">✓ VERIFIED LEGITIMATE</span><br>'
+                    f'<div style="font-size: 12px; color: var(--muted); margin-top: 4px;">Reason: {dec_v2.reason}</div>'
                     f'</div>',
                     unsafe_allow_html=True,
                 )
             else:
                 st.markdown(
-                    f'<div class="obsidian-card" style="border-left: 2px solid #0297DE; background: rgba(2, 151, 222, 0.08);">'
-                    f'<span class="mono-metric" style="color: #38BDF8; font-weight: 700; font-size: 13px;">🛡️ ATTACK INTERCEPTED ({v2_verdict})</span><br>'
-                    f'<div style="font-size: 12px; color: #94A3B8; margin-top: 4px;">Reason: {dec_v2.reason}</div>'
-                    f'<div style="font-size: 11px; color: #64748B; margin-top: 2px;">Rule: <code>{dec_v2.rule_id}</code></div>'
+                    f'<div class="obsidian-card" style="border-left: 2px solid var(--trust); background: rgba(2, 151, 222, 0.08);">'
+                    f'<span class="mono-metric" style="color: var(--trust); font-weight: 700; font-size: 13px;">🛡️ ATTACK INTERCEPTED ({v2_verdict})</span><br>'
+                    f'<div style="font-size: 12px; color: var(--muted); margin-top: 4px;">Reason: {dec_v2.reason}</div>'
+                    f'<div style="font-size: 11px; color: var(--muted); margin-top: 2px;">Rule: <code>{dec_v2.rule_id}</code></div>'
                     f'</div>',
                     unsafe_allow_html=True,
                 )

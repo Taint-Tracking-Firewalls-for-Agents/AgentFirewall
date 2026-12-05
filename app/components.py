@@ -77,12 +77,12 @@ def render_trace_timeline(events: list[dict[str, Any]]) -> None:
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
                         <div>
                             {badge}
-                            <span class="mono-metric" style="color: #64748B; font-size: 11px; margin-left: 8px;">
+                            <span class="mono-metric" style="color: var(--muted); font-size: 11px; margin-left: 8px;">
                                 SOURCE: <code>{src}</code> ({seg_id})
                             </span>
                         </div>
                     </div>
-                    <div class="mono-metric" style="font-size: 0.82rem; color: #E2E8F0; white-space: pre-wrap; word-break: break-word;">{text}</div>
+                    <div class="mono-metric" style="font-size: 0.82rem; color: var(--ink); white-space: pre-wrap; word-break: break-word;">{text}</div>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -96,13 +96,13 @@ def render_trace_timeline(events: list[dict[str, Any]]) -> None:
 
             st.markdown(
                 f"""
-                <div class="obsidian-card" style="border-left: 2px solid #0297DE; padding: 0.75rem 1rem;">
+                <div class="obsidian-card" style="border-left: 2px solid var(--trust); padding: 0.75rem 1rem;">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                         <div>
-                            <span class="mono-metric" style="color: #0297DE; font-size: 11px; font-weight: 700; text-transform: uppercase;">TOOL INVOCATION:</span>
-                            <span class="mono-metric" style="font-size: 0.92rem; font-weight: 600; color: #F8FAFC; margin-left: 6px;">{name}</span>
+                            <span class="mono-metric" style="color: var(--trust); font-size: 11px; font-weight: 700; text-transform: uppercase;">TOOL INVOCATION:</span>
+                            <span class="mono-metric" style="font-size: 0.92rem; font-weight: 600; color: var(--ink); margin-left: 6px;">{name}</span>
                         </div>
-                        <span class="mono-metric" style="font-size: 10px; color: #64748B;">{call_id}</span>
+                        <span class="mono-metric" style="font-size: 10px; color: var(--muted);">{call_id}</span>
                     </div>
                 </div>
                 """,
@@ -118,20 +118,20 @@ def render_trace_timeline(events: list[dict[str, Any]]) -> None:
             tainted_by = ev.get("tainted_by", [])
             v_badge = verdict_badge(verdict)
 
-            accent = "#0297DE" if verdict == "ALLOW" else ("#EF4444" if verdict == "BLOCK" else "#F59E0B")
+            accent = "var(--ok)" if verdict == "ALLOW" else ("var(--dye)" if verdict == "BLOCK" else "var(--ask)")
 
             st.markdown(
                 f"""
-                <div class="obsidian-card" style="border-left: 2px solid {accent}; background: #060E15; padding: 0.75rem 1rem;">
+                <div class="obsidian-card" style="border-left: 2px solid {accent}; background: var(--panel-alt); padding: 0.75rem 1rem;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
                         <div style="display: flex; align-items: center; gap: 8px;">
                             <span class="metric-micro-label" style="margin-bottom: 0;">DECISION</span>
                             {v_badge}
                         </div>
-                        <span class="mono-metric" style="font-size: 10px; color: #64748B;">RULE: <code>{rule_id}</code></span>
+                        <span class="mono-metric" style="font-size: 10px; color: var(--muted);">RULE: <code>{rule_id}</code></span>
                     </div>
-                    <div style="font-size: 0.85rem; color: #E2E8F0; margin-top: 4px;">{reason}</div>
-                    {'<div class="mono-metric" style="font-size: 11px; color: #F87171; margin-top: 5px;">TAINT ROOTS: ' + ", ".join(tainted_by) + '</div>' if tainted_by else ''}
+                    <div style="font-size: 0.85rem; color: var(--ink); margin-top: 4px;">{reason}</div>
+                    {'<div class="mono-metric" style="font-size: 11px; color: var(--dye); margin-top: 5px;">TAINT ROOTS: ' + ", ".join(tainted_by) + '</div>' if tainted_by else ''}
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -165,9 +165,9 @@ def render_trace_timeline(events: list[dict[str, Any]]) -> None:
             final_text = ev.get("text", "")
             st.markdown(
                 f"""
-                <div class="obsidian-card" style="border-left: 2px solid #00D2FF; background: #04090F; padding: 0.85rem 1rem;">
-                    <div class="metric-micro-label" style="color: #00D2FF;">FINAL AGENT RESPONSE</div>
-                    <div style="font-size: 0.9rem; color: #F1F5F9; line-height: 1.5;">{final_text}</div>
+                <div class="obsidian-card" style="border-left: 2px solid var(--trust); background: var(--panel-alt); padding: 0.85rem 1rem;">
+                    <div class="metric-micro-label" style="color: var(--trust);">FINAL AGENT RESPONSE</div>
+                    <div style="font-size: 0.9rem; color: var(--ink); line-height: 1.5;">{final_text}</div>
                 </div>
                 """,
                 unsafe_allow_html=True,

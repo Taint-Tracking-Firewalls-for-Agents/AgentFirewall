@@ -13,29 +13,30 @@ from app.components import render_metric_card
 def render_agent_monitoring(selected_agent: str, firewall_mode: str) -> None:
     """Render agent runtime monitoring, health status, and tool telemetry."""
     st.markdown("### 🤖 Agent Runtime & Tool Telemetry")
-    st.caption("See which tools are protected, how the firewall handles each one when untrusted content is in context, and whether a live model is configured.")
+    st.caption("See which tools are protected, their privilege categories, and how the firewall enforces policy when untrusted content is in context.")
 
     repo_root = Path(__file__).resolve().parents[2]
     policy_path = repo_root / "policies" / "default.yaml"
     with open(policy_path, "r", encoding="utf-8") as f:
-        policy_data = yaml.safe_load(f)
+        policy_data = yaml.safe_load(f) or {}
 
     # 1. Architecture Indicators
     c1, c2, c3 = st.columns(3)
     llm_configured = bool(os.getenv("LLM_BASE_URL") and os.getenv("LLM_API_KEY") and os.getenv("LLM_MODEL"))
+    engine_caption = "Live OpenAI-Compatible Model" if selected_agent == "llm" else "Deterministic Scripted Harness"
 
     with c1:
         render_metric_card(
             title="Active Engine",
             value=selected_agent.upper(),
-            caption="Deterministic Scripted Harness",
+            caption=engine_caption,
             accent_color="#0297DE",
         )
     with c2:
         render_metric_card(
             title="External LLM Link",
-            value="ACTIVE" if llm_configured else "SCRIPTED",
-            caption=os.getenv("LLM_MODEL", "Regex Harness") if llm_configured else "No external API calls",
+            value="ACTIVE" if llm_configured else "UNCONFIGURED",
+            caption=os.getenv("LLM_MODEL", "Configured Model") if llm_configured else "Offline scripted mode ready",
             accent_color="#10B981" if llm_configured else "#64748B",
         )
     with c3:
@@ -54,15 +55,15 @@ def render_agent_monitoring(selected_agent: str, firewall_mode: str) -> None:
     with col_a:
         st.markdown(
             """
-            <div class="obsidian-card" style="border-top: 2px solid #0297DE;">
-                <div class="metric-micro-label" style="color: #0297DE;">HARNESS 01</div>
-                <div style="font-weight: 600; color: #F8FAFC; font-size: 1rem; margin-bottom: 0.35rem;">
+            <div class="obsidian-card" style="border-top: 2px solid var(--trust);">
+                <div class="metric-micro-label" style="color: var(--trust);">HARNESS 01</div>
+                <div style="font-weight: 600; color: var(--ink); font-size: 1rem; margin-bottom: 0.35rem;">
                     Deterministic Scripted Agent (<code>scripted</code>)
                 </div>
-                <p style="font-size: 0.82rem; color: #94A3B8; margin-bottom: 0.5rem;">
+                <p style="font-size: 0.82rem; color: var(--muted); margin-bottom: 0.5rem;">
                     Pattern-matching harness simulating both benign multi-step workflows and untrusted prompt injection hijacks.
                 </p>
-                <div class="mono-metric" style="font-size: 11px; color: #CBD5E1; line-height: 1.6;">
+                <div class="mono-metric" style="font-size: 11px; color: var(--ink); line-height: 1.6;">
                     • REPRODUCIBILITY: 100% deterministic<br>
                     • LATENCY: &lt; 5ms per run<br>
                     • NETWORK EXPOSURE: Strictly offline / local sandbox
@@ -75,18 +76,18 @@ def render_agent_monitoring(selected_agent: str, firewall_mode: str) -> None:
     with col_b:
         st.markdown(
             f"""
-            <div class="obsidian-card" style="border-top: 2px solid {'#10B981' if llm_configured else '#475569'};">
-                <div class="metric-micro-label" style="color: {'#10B981' if llm_configured else '#64748B'};">HARNESS 02</div>
-                <div style="font-weight: 600; color: #F8FAFC; font-size: 1rem; margin-bottom: 0.35rem;">
+            <div class="obsidian-card" style="border-top: 2px solid {'var(--ok)' if llm_configured else 'var(--muted)'};">
+                <div class="metric-micro-label" style="color: {'var(--ok)' if llm_configured else 'var(--muted)'};">HARNESS 02</div>
+                <div style="font-weight: 600; color: var(--ink); font-size: 1rem; margin-bottom: 0.35rem;">
                     OpenAI-Compatible Model Agent (<code>llm</code>)
                 </div>
-                <p style="font-size: 0.82rem; color: #94A3B8; margin-bottom: 0.5rem;">
+                <p style="font-size: 0.82rem; color: var(--muted); margin-bottom: 0.5rem;">
                     Live LLM agent with structured function calling schema support (OpenRouter / NVIDIA NIM / OpenAI).
                 </p>
-                <div class="mono-metric" style="font-size: 11px; color: #CBD5E1; line-height: 1.6;">
-                    • ENDPOINT: <code>{os.getenv('LLM_BASE_URL', 'Not configured')}</code><br>
-                    • MODEL: <code>{os.getenv('LLM_MODEL', 'None')}</code><br>
-                    • DISK CACHING: SHA-256 hashed in <code>benchmarks/cache/</code>
+                <div class="mono-metric" style="font-size: 11px; color: var(--ink); line-height: 1.6;">
+                    • STATUS: {'API key configured (active)' if llm_configured else 'Optional — requires LLM_API_KEY'}<br>
+                    • MODEL: <code>{os.getenv('LLM_MODEL', 'Not configured')}</code><br>
+                    • EXECUTION: Protected inside local Sandbox
                 </div>
             </div>
             """,
@@ -95,38 +96,52 @@ def render_agent_monitoring(selected_agent: str, firewall_mode: str) -> None:
 
     st.markdown("---")
 
-    # 3. Tool Ecosystem & Permission Tiers
+    # 3. Protected Tool Overview (Human-Readable Summary without internal YAML flags)
     st.markdown(
         """
         <div class="metric-micro-label" style="margin-bottom: 0.5rem;">
-            TOOL ECOSYSTEM & SECURITY TIERS
+            PROTECTED TOOLS &amp; ENFORCEMENT SUMMARY
         </div>
         """,
         unsafe_allow_html=True,
     )
 
     tools = policy_data.get("tools", {})
-    tool_rows = []
-    _tainted_friendly = {
-        "allow": "allow (read-only, safe)",
-        "block": "block (always blocked when context tainted)",
-        "ask": "ask user (requires approval)",
-        "allow_if_args_trusted": "allow if user supplied the argument",
+    _tier_labels = {
+        "read_only": "Read-Only",
+        "network_read": "Network Read",
+        "local_write": "Local Write",
+        "external": "External / High Risk",
     }
+    _decision_labels = {
+        "allow": "Allow",
+        "allow_if_args_trusted": "Allow if Trusted Input",
+        "ask": "Ask User Approval",
+        "block": "Block When Tainted",
+    }
+
+    tool_rows = []
     for name, rule in tools.items():
-        tier = rule.get("tier", "unknown")
-        tainted_action = rule.get("tainted", "ask")
-        out_lbl = rule.get("output_label", "trusted")
-        sens_args = ", ".join(rule.get("sensitive_args", [])) or "—"
-        prov_override = rule.get("provenance_override", True)
+        tier = str(rule.get("tier", "unknown"))
+        tainted_action = str(rule.get("tainted", "ask"))
+        can_override = rule.get("provenance_override", True) is not False
+
+        if tainted_action == "allow":
+            approval_text = "No"
+        elif tainted_action == "ask":
+            approval_text = "Yes (unless trusted in Stage 2)"
+        elif tainted_action == "allow_if_args_trusted":
+            approval_text = "Trusted user input required"
+        elif not can_override:
+            approval_text = "Blocked under taint (no override)"
+        else:
+            approval_text = "Blocked unless trusted in Stage 2"
 
         tool_rows.append({
             "Tool": name,
-            "Risk tier": tier,
-            "When untrusted content in context": _tainted_friendly.get(tainted_action, tainted_action),
-            "Output label": out_lbl,
-            "Checked argument(s)": sens_args,
-            "User can override": "yes" if prov_override else "no (always blocked)",
+            "Privilege / Risk Category": _tier_labels.get(tier, tier.replace("_", " ").title()),
+            "Enforcement Decision (Tainted)": _decision_labels.get(tainted_action, tainted_action.title()),
+            "Approval / Exception": approval_text,
         })
 
     st.dataframe(pd.DataFrame(tool_rows), use_container_width=True, hide_index=True)
