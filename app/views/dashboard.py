@@ -70,9 +70,6 @@ def render_dashboard(
     # 2. Readout Strip (Offline Scripted Benchmark Baseline)
     st.markdown(
         f"""
-        <div class="metric-micro-label" style="margin-bottom: 0.4rem;">
-          SCRIPTED BENCHMARK BASELINE (STAGE 2 &mdash; 23/23 NON-ADAPTIVE BLOCKED; 1 ADAPTIVE SCENARIO BYPASSED)
-        </div>
         <section class="readout-strip" aria-label="Scripted benchmark baseline metrics">
           <div class="readout-cell">
             <div class="readout-num">{bench_data['total_checks']}</div>
