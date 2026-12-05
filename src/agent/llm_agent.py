@@ -138,7 +138,15 @@ class LLMAgent:
                 missing.append("LLM_MODEL")
             if missing:
                 raise ValueError(f"Missing required environment variable(s): {', '.join(missing)}")
-            self.client = openai.OpenAI(base_url=self.base_url, api_key=self.api_key)
+            try:
+                req_timeout = float(os.getenv("LLM_TIMEOUT", "30"))
+            except ValueError:
+                req_timeout = 30.0
+            self.client = openai.OpenAI(
+                base_url=self.base_url,
+                api_key=self.api_key,
+                timeout=max(5.0, min(req_timeout, 120.0)),
+            )
         else:
             self.client = client
             if not self.model:

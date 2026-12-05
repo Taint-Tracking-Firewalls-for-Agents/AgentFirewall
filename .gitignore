@@ -4,6 +4,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 benchmarks/cache/
+benchmarks/results/llm_calls.jsonl
 
 .env.*
 !.env.example

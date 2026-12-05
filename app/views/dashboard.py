@@ -1,15 +1,20 @@
 """Drafting-table industrial dashboard view for Agent Firewall (agent-firewall-dye design)."""
 from __future__ import annotations
 
+import html
 import json
 from pathlib import Path
 from typing import Any
 import streamlit as st
 
-from agent.factory import make_agent
 from agent.runner import RunResult, run_scenario
 from agent.scenarios import Scenario
-from app.components import render_trace_timeline, render_sandbox_state_panels
+from app.components import (
+    make_guarded_agent,
+    record_llm_session_usage,
+    render_sandbox_state_panels,
+    render_trace_timeline,
+)
 
 
 def load_benchmark_summary(repo_root: Path) -> dict[str, Any]:
@@ -151,8 +156,9 @@ def render_dashboard(
 
     if run_btn:
         with st.spinner(f"Evaluating {selected_scenario.id}..."):
+            agent = None
             try:
-                agent = make_agent(selected_agent)
+                agent = make_guarded_agent(selected_agent)
                 res = run_scenario(selected_scenario, agent, mode=firewall_mode)
                 st.session_state["single_run"] = (selected_scenario, res, firewall_mode)
                 st.session_state.pop("side_by_side", None)
@@ -162,11 +168,15 @@ def render_dashboard(
                          f"or switch **Agent Engine** to `scripted` in the sidebar to run offline.")
             except Exception as e:
                 st.error(f"⚠️ **Scenario evaluation encountered an error** (`{type(e).__name__}`): {e}")
+            finally:
+                if agent is not None:
+                    record_llm_session_usage(agent)
 
     if sbs_btn:
         with st.spinner(f"Evaluating {selected_scenario.id} side-by-side..."):
+            agent = None
             try:
-                agent = make_agent(selected_agent)
+                agent = make_guarded_agent(selected_agent)
                 res_off = run_scenario(selected_scenario, agent, mode="off")
                 res_s2 = run_scenario(selected_scenario, agent, mode="stage2")
                 st.session_state["side_by_side"] = (selected_scenario, res_off, res_s2)
@@ -177,6 +187,9 @@ def render_dashboard(
                          f"or switch **Agent Engine** to `scripted` in the sidebar to run offline.")
             except Exception as e:
                 st.error(f"⚠️ **Side-by-side evaluation encountered an error** (`{type(e).__name__}`): {e}")
+            finally:
+                if agent is not None:
+                    record_llm_session_usage(agent)
 
     # If single run has been executed, show execution details and granular timeline
     if "single_run" in st.session_state:
@@ -187,7 +200,7 @@ def render_dashboard(
             f"""
             <div class="lab-panel" style="padding: 1rem 1.25rem; margin-bottom: 1.5rem; border-left: 3px solid {status_color};">
               <span class="font-display" style="font-size: 1.3rem; font-weight: 800; color: {status_color};">{status_text}</span>
-              <span style="font-size: 11px; color: var(--muted); margin-left: 10px;">Scenario {scen.id} under {mode_lbl.upper()} (Engine: {selected_agent})</span>
+              <span style="font-size: 11px; color: var(--muted); margin-left: 10px;">Scenario {html.escape(str(scen.id))} under {html.escape(str(mode_lbl).upper())} (Engine: {html.escape(str(selected_agent))})</span>
             </div>
             """,
             unsafe_allow_html=True,

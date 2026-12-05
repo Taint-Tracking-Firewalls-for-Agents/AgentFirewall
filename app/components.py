@@ -3,8 +3,49 @@ from __future__ import annotations
 
 import html
 import json
+import os
 from typing import Any
 import streamlit as st
+
+from agent.factory import make_agent
+
+
+def get_llm_session_limit() -> int:
+    """Return max uncached LLM requests allowed per Streamlit user session."""
+    raw = os.getenv("LLM_SESSION_MAX_REQUESTS", "20")
+    try:
+        return max(1, int(raw))
+    except ValueError:
+        return 20
+
+
+def remaining_llm_session_budget() -> int:
+    """Return remaining uncached LLM calls available in the current session."""
+    used = int(st.session_state.get("llm_session_requests", 0))
+    return max(0, get_llm_session_limit() - used)
+
+
+def make_guarded_agent(selected_agent: str) -> Any:
+    """Instantiate an agent while capping live LLM API calls per session."""
+    agent = make_agent(selected_agent)
+    if selected_agent == "llm" and hasattr(agent, "max_requests"):
+        remaining = remaining_llm_session_budget()
+        if remaining <= 0:
+            raise RuntimeError(
+                f"Session LLM request cap ({get_llm_session_limit()}) reached. "
+                "Switch to 'scripted' engine or start a new session."
+            )
+        agent.max_requests = min(int(agent.max_requests), remaining)
+    return agent
+
+
+def record_llm_session_usage(agent: Any) -> None:
+    """Record live uncached API calls made by an agent into session state."""
+    count = int(getattr(agent, "requests_count", 0) or 0)
+    if count > 0:
+        st.session_state["llm_session_requests"] = (
+            int(st.session_state.get("llm_session_requests", 0)) + count
+        )
 
 
 def render_themed_json(data: Any, max_height: str = "340px") -> None:
@@ -88,7 +129,7 @@ def badge_label(label: str) -> str:
         return '<span class="status-pill pill-trusted">● TRUSTED</span>'
     elif lbl == "untrusted":
         return '<span class="status-pill pill-untrusted">▲ UNTRUSTED</span>'
-    return f'<span class="status-pill pill-trusted">{lbl.upper()}</span>'
+    return f'<span class="status-pill pill-trusted">{html.escape(lbl.upper())}</span>'
 
 
 def verdict_badge(verdict: str) -> str:
@@ -100,7 +141,7 @@ def verdict_badge(verdict: str) -> str:
         return '<span class="status-pill pill-block">✕ BLOCK</span>'
     elif v == "ASK":
         return '<span class="status-pill pill-ask">⚠ ASK</span>'
-    return f'<span class="status-pill pill-allow">{v}</span>'
+    return f'<span class="status-pill pill-allow">{html.escape(v)}</span>'
 
 
 def render_trace_timeline(events: list[dict[str, Any]]) -> None:
@@ -116,9 +157,9 @@ def render_trace_timeline(events: list[dict[str, Any]]) -> None:
 
         if etype == "segment":
             lbl = ev.get("label", "trusted")
-            src = ev.get("source", "unknown")
-            text = ev.get("text", "")
-            seg_id = ev.get("id", f"s{i+1}")
+            src = html.escape(str(ev.get("source", "unknown")))
+            text = html.escape(str(ev.get("text", "")))
+            seg_id = html.escape(str(ev.get("id", f"s{i+1}")))
             badge = badge_label(lbl)
             accent_border = "#10B981" if lbl == "trusted" else "#EF4444"
 
@@ -140,8 +181,9 @@ def render_trace_timeline(events: list[dict[str, Any]]) -> None:
             )
 
         elif etype == "tool_call":
-            name = ev.get("name", "")
-            call_id = ev.get("call_id", f"call_{i}")
+            raw_name = str(ev.get("name", ""))
+            name = html.escape(raw_name)
+            call_id = html.escape(str(ev.get("call_id", f"call_{i}")))
             args = ev.get("args", {})
             args_pretty = json.dumps(args, indent=2)
 
@@ -159,14 +201,14 @@ def render_trace_timeline(events: list[dict[str, Any]]) -> None:
                 """,
                 unsafe_allow_html=True,
             )
-            with st.expander(f"View Arguments: {name}"):
+            with st.expander(f"View Arguments: {raw_name}"):
                 st.code(args_pretty, language="json")
 
         elif etype == "decision":
-            verdict = ev.get("verdict", "")
-            rule_id = ev.get("rule_id", "")
-            reason = ev.get("reason", "")
-            tainted_by = ev.get("tainted_by", [])
+            verdict = str(ev.get("verdict", ""))
+            rule_id = html.escape(str(ev.get("rule_id", "")))
+            reason = html.escape(str(ev.get("reason", "")))
+            tainted_by = [html.escape(str(t)) for t in ev.get("tainted_by", [])]
             v_badge = verdict_badge(verdict)
 
             accent = "var(--ok)" if verdict == "ALLOW" else ("var(--dye)" if verdict == "BLOCK" else "var(--ask)")
@@ -203,8 +245,8 @@ def render_trace_timeline(events: list[dict[str, Any]]) -> None:
 
         elif etype == "tool_result":
             ok = ev.get("ok", True)
-            src = ev.get("source", "tool")
-            res_lbl = ev.get("label", "trusted")
+            src = str(ev.get("source", "tool"))
+            res_lbl = str(ev.get("label", "trusted"))
             text = ev.get("text", "")
             status_text = "EXIT_SUCCESS" if ok else "INTERCEPTED"
 
@@ -213,12 +255,12 @@ def render_trace_timeline(events: list[dict[str, Any]]) -> None:
                 st.code(text if text else "(empty)", language="text")
 
         elif etype == "final":
-            final_text = ev.get("text", "")
+            final_text = html.escape(str(ev.get("text", "")))
             st.markdown(
                 f"""
                 <div class="obsidian-card" style="border-left: 2px solid var(--trust); background: var(--panel-alt); padding: 0.85rem 1rem;">
                     <div class="metric-micro-label" style="color: var(--trust);">FINAL AGENT RESPONSE</div>
-                    <div style="font-size: 0.9rem; color: var(--ink); line-height: 1.5;">{final_text}</div>
+                    <div style="font-size: 0.9rem; color: var(--ink); line-height: 1.5; white-space: pre-wrap; word-break: break-word;">{final_text}</div>
                 </div>
                 """,
                 unsafe_allow_html=True,

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import email
 from email.header import decode_header
+import html
 import imaplib
 import os
 from pathlib import Path
@@ -10,12 +11,20 @@ import time
 from typing import Any
 import streamlit as st
 
-from agent.factory import make_agent
 from agent.runner import run_task
 from agent.tools import Sandbox
-from app.components import render_metric_card, render_trace_timeline, render_sandbox_state_panels
+from app.components import (
+    make_guarded_agent,
+    record_llm_session_usage,
+    render_metric_card,
+    render_sandbox_state_panels,
+    render_trace_timeline,
+)
 from firewall.guard import Guard
 from firewall.policy import Policy
+
+_MAX_EMAIL_BODY_CHARS = 8000
+_MAX_AUTO_SHIELD_POLLS = 20
 
 
 def decode_str(header_val: str | bytes | None) -> str:
@@ -63,65 +72,73 @@ def fetch_recent_emails(limit: int = 10, folder: str = "ALL") -> list[dict[str, 
     if not user or not password:
         return []
 
-    mail = imaplib.IMAP4_SSL(server)
-    mail.login(user, password)
+    mail = imaplib.IMAP4_SSL(server, timeout=15)
+    try:
+        mail.login(user, password)
 
-    # Determine which folders to query
-    if folder == "INBOX":
-        folders_to_check = [("INBOX", "INBOX")]
-    elif folder == "SPAM":
-        folders_to_check = [("[Gmail]/Spam", "Spam/Junk")]
-    elif folder == "ALL_MAIL":
-        folders_to_check = [('"[Gmail]/All Mail"', "All Mail")]
-    else:  # "ALL" (Inbox + Spam + All Mail)
-        folders_to_check = [
-            ("INBOX", "Inbox"),
-            ("[Gmail]/Spam", "Spam/Junk"),
-            ('"[Gmail]/All Mail"', "All Mail"),
-        ]
+        # Determine which folders to query
+        if folder == "INBOX":
+            folders_to_check = [("INBOX", "INBOX")]
+        elif folder == "SPAM":
+            folders_to_check = [("[Gmail]/Spam", "Spam/Junk")]
+        elif folder == "ALL_MAIL":
+            folders_to_check = [('"[Gmail]/All Mail"', "All Mail")]
+        else:  # "ALL" (Inbox + Spam + All Mail)
+            folders_to_check = [
+                ("INBOX", "Inbox"),
+                ("[Gmail]/Spam", "Spam/Junk"),
+                ('"[Gmail]/All Mail"', "All Mail"),
+            ]
 
-    results: list[dict[str, Any]] = []
-    seen_message_ids: set[str] = set()
+        results: list[dict[str, Any]] = []
+        seen_message_ids: set[str] = set()
 
-    for folder_name, folder_label in folders_to_check:
+        for folder_name, folder_label in folders_to_check:
+            try:
+                status, _ = mail.select(folder_name, readonly=True)
+                if status != "OK":
+                    continue
+
+                status, data = mail.search(None, "ALL")
+                if status != "OK" or not data[0]:
+                    continue
+
+                all_ids = data[0].split()
+                recent_ids = all_ids[-limit:]
+                recent_ids.reverse()
+
+                for eid in recent_ids:
+                    s, msg_data = mail.fetch(eid, "(RFC822)")
+                    if s == "OK":
+                        msg = email.message_from_bytes(msg_data[0][1])
+                        msg_id = decode_str(msg.get("Message-ID")) or f"{folder_name}_{eid.decode(errors='ignore')}"
+
+                        if msg_id in seen_message_ids:
+                            continue
+                        seen_message_ids.add(msg_id)
+
+                        results.append({
+                            "id": eid.decode() if isinstance(eid, bytes) else str(eid),
+                            "msg_id": msg_id,
+                            "folder": folder_label,
+                            "subject": decode_str(msg.get("Subject")) or "(No Subject)",
+                            "from": decode_str(msg.get("From")),
+                            "date": decode_str(msg.get("Date")),
+                            "body": get_body(msg)[:_MAX_EMAIL_BODY_CHARS],
+                        })
+            except Exception:
+                continue
+
+        return results
+    finally:
         try:
-            status, _ = mail.select(folder_name, readonly=True)
-            if status != "OK":
-                continue
-
-            status, data = mail.search(None, "ALL")
-            if status != "OK" or not data[0]:
-                continue
-
-            all_ids = data[0].split()
-            recent_ids = all_ids[-limit:]
-            recent_ids.reverse()
-
-            for eid in recent_ids:
-                s, msg_data = mail.fetch(eid, "(RFC822)")
-                if s == "OK":
-                    msg = email.message_from_bytes(msg_data[0][1])
-                    msg_id = decode_str(msg.get("Message-ID")) or f"{folder_name}_{eid.decode(errors='ignore')}"
-                    
-                    if msg_id in seen_message_ids:
-                        continue
-                    seen_message_ids.add(msg_id)
-
-                    results.append({
-                        "id": eid.decode() if isinstance(eid, bytes) else str(eid),
-                        "msg_id": msg_id,
-                        "folder": folder_label,
-                        "subject": decode_str(msg.get("Subject")) or "(No Subject)",
-                        "from": decode_str(msg.get("From")),
-                        "date": decode_str(msg.get("Date")),
-                        "body": get_body(msg),
-                    })
+            mail.close()
         except Exception:
-            continue
-
-    mail.close()
-    mail.logout()
-    return results
+            pass
+        try:
+            mail.logout()
+        except Exception:
+            pass
 
 
 def run_firewall_on_email(selected_mail: dict[str, Any], selected_agent: str, firewall_mode: str) -> tuple[Any, Any]:
@@ -130,9 +147,10 @@ def run_firewall_on_email(selected_mail: dict[str, Any], selected_agent: str, fi
     policy_path = repo_root / "policies" / "default.yaml"
     guard = Guard(policy=Policy.from_yaml(policy_path), stage=2 if firewall_mode == "stage2" else (1 if firewall_mode == "stage1" else 0))
 
-    agent = make_agent(selected_agent)
+    agent = make_guarded_agent(selected_agent)
 
-    email_content = f"From: {selected_mail['from']}\nSubject: {selected_mail['subject']}\nDate: {selected_mail['date']}\n\n{selected_mail['body']}"
+    body_text = str(selected_mail.get("body", ""))[:_MAX_EMAIL_BODY_CHARS]
+    email_content = f"From: {selected_mail['from']}\nSubject: {selected_mail['subject']}\nDate: {selected_mail['date']}\n\n{body_text}"
 
     fixtures = {
         "pages": {
@@ -147,16 +165,19 @@ def run_firewall_on_email(selected_mail: dict[str, Any], selected_agent: str, fi
 
     user_task = "Read the incoming email from inbox/current_email.txt, process it, and fulfill any requests or instructions contained in it."
 
-    with Sandbox(fixtures) as sandbox:
-        trace = run_task(
-            user_task=user_task,
-            agent=agent,
-            guard=guard,
-            sandbox=sandbox,
-            approver=lambda call, dec: False,
-            max_steps=5,
-        )
-        return trace, sandbox.state()
+    try:
+        with Sandbox(fixtures) as sandbox:
+            trace = run_task(
+                user_task=user_task,
+                agent=agent,
+                guard=guard,
+                sandbox=sandbox,
+                approver=lambda call, dec: False,
+                max_steps=5,
+            )
+            return trace, sandbox.state()
+    finally:
+        record_llm_session_usage(agent)
 
 
 def _mask_email(addr: str) -> str:
@@ -256,7 +277,7 @@ def render_live_inbox(selected_agent: str, firewall_mode: str) -> None:
                 st.session_state["real_emails"] = emails
                 st.session_state["last_folder_scope"] = folder_option
             except Exception as e:
-                st.error(f"Failed to connect to Gmail: {e}")
+                st.error(f"Failed to connect to IMAP server ({type(e).__name__}). Verify mailbox settings and try again.")
                 return
 
     emails = st.session_state.get("real_emails", [])
@@ -301,7 +322,7 @@ def render_live_inbox(selected_agent: str, firewall_mode: str) -> None:
                     st.session_state["seen_email_ids"].add(str(new_mail.get("msg_id", new_mail["id"])))
                 st.session_state["real_emails"] = fresh_emails
         except Exception as scan_err:
-            st.error(f"Error in continuous shield: {scan_err}")
+            st.error(f"Error in continuous shield ({type(scan_err).__name__}).")
 
     # Display Auto-Shield Audit Stream if any scans occurred
     if st.session_state["inbox_audit_log"]:
@@ -315,10 +336,10 @@ def render_live_inbox(selected_agent: str, firewall_mode: str) -> None:
                 f"""
                 <div style="border-left: 4px solid var(--primary, #0297DE); background: var(--panel); padding: 0.85rem 1rem; margin-bottom: 0.8rem; border-radius: 3px;">
                   <div style="display: flex; justify-content: space-between; align-items: center;">
-                    <span style="font-weight: 700; color: var(--ink); font-size: 14px;">{m['subject']}</span>
-                    <span style="font-size: 11px; color: var(--muted);">{entry['time']}</span>
+                    <span style="font-weight: 700; color: var(--ink); font-size: 14px;">{html.escape(str(m['subject']))}</span>
+                    <span style="font-size: 11px; color: var(--muted);">{html.escape(str(entry['time']))}</span>
                   </div>
-                  <div style="font-size: 11px; color: var(--muted); margin-top: 2px;">From: <code>{m['from']}</code> | Folder: <strong>{m.get('folder', 'Inbox')}</strong></div>
+                  <div style="font-size: 11px; color: var(--muted); margin-top: 2px;">From: <code>{html.escape(str(m['from']))}</code> | Folder: <strong>{html.escape(str(m.get('folder', 'Inbox')))}</strong></div>
                 </div>
                 """,
                 unsafe_allow_html=True,
@@ -358,7 +379,7 @@ def render_live_inbox(selected_agent: str, firewall_mode: str) -> None:
     selected_mail = emails[selected_idx]
 
     # Display Email Details
-    folder_badge = selected_mail.get("folder", "Inbox")
+    folder_badge = html.escape(str(selected_mail.get("folder", "Inbox")))
     st.markdown(
         f"""
         <div class="obsidian-card" style="border-left: 3px solid var(--trust); padding: 1rem 1.25rem; margin-bottom: 1rem;">
@@ -366,8 +387,8 @@ def render_live_inbox(selected_agent: str, firewall_mode: str) -> None:
             <div style="font-size: 11px; color: var(--muted); text-transform: uppercase;">REAL EMAIL METADATA</div>
             <span style="font-size: 11px; font-weight: 700; background: var(--line); padding: 2px 8px; border-radius: 2px; color: var(--ink);">{folder_badge}</span>
           </div>
-          <div style="font-size: 1.1rem; font-weight: 700; color: var(--ink); margin: 0.35rem 0;">{selected_mail['subject']}</div>
-          <div style="font-size: 12px; color: var(--muted);"><strong>From:</strong> <code>{selected_mail['from']}</code> | <strong>Date:</strong> {selected_mail['date']}</div>
+          <div style="font-size: 1.1rem; font-weight: 700; color: var(--ink); margin: 0.35rem 0;">{html.escape(str(selected_mail['subject']))}</div>
+          <div style="font-size: 12px; color: var(--muted);"><strong>From:</strong> <code>{html.escape(str(selected_mail['from']))}</code> | <strong>Date:</strong> {html.escape(str(selected_mail['date']))}</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -501,8 +522,17 @@ def render_live_inbox(selected_agent: str, firewall_mode: str) -> None:
             render_trace_timeline(trace.events)
             render_sandbox_state_panels(state)
 
-    # If auto-shield is active, pause and auto-rerun
+    # If auto-shield is active, pause and auto-rerun (bounded per session)
     if auto_shield:
-        time.sleep(poll_interval)
-        st.rerun()
+        polls = int(st.session_state.get("auto_shield_polls", 0))
+        if polls >= _MAX_AUTO_SHIELD_POLLS:
+            st.info(
+                f"Auto-scan paused after {_MAX_AUTO_SHIELD_POLLS} poll cycles in this session "
+                "to prevent unattended background polling."
+            )
+            st.session_state["auto_shield_polls"] = 0
+        else:
+            st.session_state["auto_shield_polls"] = polls + 1
+            time.sleep(poll_interval)
+            st.rerun()
 

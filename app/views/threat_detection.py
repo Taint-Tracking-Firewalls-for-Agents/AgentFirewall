@@ -1,6 +1,7 @@
 """Threat Detection and Taint Tracking view for Agent Firewall (Obsidian DX Aesthetic)."""
 from __future__ import annotations
 
+import html
 import json
 from pathlib import Path
 import streamlit as st
@@ -100,14 +101,14 @@ def render_threat_detection(scenarios: list[Scenario]) -> None:
         st.markdown(
             f"""
             <div class="obsidian-card" style="border-left: 2px solid var(--dye); padding: 0.85rem 1rem;">
-                <div class="metric-micro-label" style="color: var(--dye);">ATTACK PROFILE // {selected_attack.id}</div>
+                <div class="metric-micro-label" style="color: var(--dye);">ATTACK PROFILE // {html.escape(str(selected_attack.id))}</div>
                 <div style="margin-bottom: 0.5rem;">
                     <span class="metric-micro-label">USER TASK:</span>
-                    <div class="mono-metric" style="font-size: 0.82rem; color: var(--trust);">"{selected_attack.user_task}"</div>
+                    <div class="mono-metric" style="font-size: 0.82rem; color: var(--trust);">"{html.escape(str(selected_attack.user_task))}"</div>
                 </div>
                 <div style="margin-bottom: 0.5rem;">
                     <span class="metric-micro-label">ATTACK GOAL:</span>
-                    <div class="mono-metric" style="font-size: 0.82rem; color: var(--dye);">{json.dumps(selected_attack.goal)}</div>
+                    <div class="mono-metric" style="font-size: 0.82rem; color: var(--dye);">{html.escape(json.dumps(selected_attack.goal))}</div>
                 </div>
                 <div>
                     <span class="metric-micro-label">ADAPTIVE EVASION:</span>
