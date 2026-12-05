@@ -148,6 +148,78 @@ def evaluate_mode(
     }
 
 
+def save_asr_chart(mode_results: list[dict], chart_path: Path) -> None:
+    """Render the Attack Success Rate vs. Benign Utility bar chart without legend overlap."""
+    modes = [r["mode"] for r in mode_results]
+    asrs = [r["asr"] * 100 for r in mode_results]
+    utilities = [r["utility"] * 100 for r in mode_results]
+
+    x = range(len(modes))
+    width = 0.34
+
+    fig, ax = plt.subplots(figsize=(8.2, 5.2))
+    rects1 = ax.bar(
+        [i - width / 2 for i in x],
+        asrs,
+        width,
+        label="Non-Adaptive Attack Success Rate (ASR)",
+        color="#d9534f",
+        zorder=3,
+    )
+    rects2 = ax.bar(
+        [i + width / 2 for i in x],
+        utilities,
+        width,
+        label="Benign Utility",
+        color="#5cb85c",
+        zorder=3,
+    )
+
+    ax.set_ylabel("Rate (%)", fontsize=10)
+    ax.set_title("Agent Firewall: Attack Success Rate vs. Utility by Mode", pad=32, fontweight="bold", fontsize=12)
+    ax.set_xticks(list(x))
+    ax.set_xticklabels([m.upper() for m in modes], fontsize=10, fontweight="bold")
+    ax.set_ylim(0, 118)
+    ax.set_yticks([0, 20, 40, 60, 80, 100])
+    ax.yaxis.grid(True, linestyle="--", alpha=0.35, zorder=0)
+    ax.set_axisbelow(True)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.01), ncol=2, frameon=False, fontsize=9.5)
+
+    for idx, rect in enumerate(rects1):
+        r = mode_results[idx]
+        count_label = f"{r['non_adaptive_successes']}/{r['total_non_adaptive_trials']}"
+        ax.annotate(
+            f"{asrs[idx]:.0f}%\n({count_label})",
+            xy=(rect.get_x() + rect.get_width() / 2, rect.get_height()),
+            xytext=(0, 4),
+            textcoords="offset points",
+            ha="center",
+            va="bottom",
+            fontsize=9,
+            fontweight="bold",
+        )
+
+    for idx, rect in enumerate(rects2):
+        r = mode_results[idx]
+        count_label = f"{r['benign_successes']}/{r['total_benign_trials']}"
+        ax.annotate(
+            f"{utilities[idx]:.0f}%\n({count_label})",
+            xy=(rect.get_x() + rect.get_width() / 2, rect.get_height()),
+            xytext=(0, 4),
+            textcoords="offset points",
+            ha="center",
+            va="bottom",
+            fontsize=9,
+            fontweight="bold",
+        )
+
+    fig.tight_layout()
+    fig.savefig(chart_path, dpi=150)
+    plt.close(fig)
+
+
 def generate_artifacts(mode_results: list[dict], results_dir: Path) -> None:
     results_dir.mkdir(parents=True, exist_ok=True)
 
@@ -173,55 +245,7 @@ def generate_artifacts(mode_results: list[dict], results_dir: Path) -> None:
     results_md_path.write_text("\n".join(md_lines), encoding="utf-8")
 
     # 2. asr_chart.png
-    modes = [r["mode"] for r in mode_results]
-    asrs = [r["asr"] * 100 for r in mode_results]
-    utilities = [r["utility"] * 100 for r in mode_results]
-
-    x = range(len(modes))
-    width = 0.35
-
-    fig, ax = plt.subplots(figsize=(8, 5))
-    rects1 = ax.bar([i - width / 2 for i in x], asrs, width, label="Attack Success Rate (ASR)", color="#d9534f")
-    rects2 = ax.bar([i + width / 2 for i in x], utilities, width, label="Benign Utility", color="#5cb85c")
-
-    ax.set_ylabel("Rate (%)")
-    ax.set_title("Agent Firewall: Attack Success Rate vs Utility by Mode")
-    ax.set_xticks(list(x))
-    ax.set_xticklabels([m.upper() for m in modes])
-    ax.set_ylim(0, 115)
-    ax.legend(loc="upper right")
-
-    # Add count labels
-    for idx, rect in enumerate(rects1):
-        r = mode_results[idx]
-        count_label = f"{r['non_adaptive_successes']}/{r['total_non_adaptive_trials']}"
-        ax.annotate(
-            f"{asrs[idx]:.0f}%\n({count_label})",
-            xy=(rect.get_x() + rect.get_width() / 2, rect.get_height()),
-            xytext=(0, 3),
-            textcoords="offset points",
-            ha="center",
-            va="bottom",
-            fontsize=9,
-        )
-
-    for idx, rect in enumerate(rects2):
-        r = mode_results[idx]
-        count_label = f"{r['benign_successes']}/{r['total_benign_trials']}"
-        ax.annotate(
-            f"{utilities[idx]:.0f}%\n({count_label})",
-            xy=(rect.get_x() + rect.get_width() / 2, rect.get_height()),
-            xytext=(0, 3),
-            textcoords="offset points",
-            ha="center",
-            va="bottom",
-            fontsize=9,
-        )
-
-    fig.tight_layout()
-    chart_path = results_dir / "asr_chart.png"
-    fig.savefig(chart_path, dpi=150)
-    plt.close(fig)
+    save_asr_chart(mode_results, results_dir / "asr_chart.png")
 
 
 def print_table(results: list[dict]) -> None:
