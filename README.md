@@ -14,11 +14,20 @@
 
 ---
 
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <strong>Light Theme (Mint &amp; Navy)</strong><br />
+      <img src="benchmarks/results/screenshot_desktop_light.png" alt="AgentFirewall Cockpit Dashboard — Light Theme" width="100%" />
+    </td>
+    <td width="50%" align="center">
+      <strong>Dark Theme (Ink &amp; Lime)</strong><br />
+      <img src="benchmarks/results/screenshot_desktop_dark.png" alt="AgentFirewall Cockpit Dashboard — Dark Theme" width="100%" />
+    </td>
+  </tr>
+</table>
 <p align="center">
-  <img src="benchmarks/results/screenshot_desktop_light.png" alt="AgentFirewall Cockpit Dashboard (Light Theme)" width="90%" />
-</p>
-<p align="center">
-  <em>AgentFirewall interactive dashboard (Mint &amp; Navy Light Theme; Dark Theme also included) showing execution telemetry, scenario tracing, and tool-policy enforcement.</em>
+  <em>AgentFirewall interactive dashboard in Light (Mint &amp; Navy) and Dark (Ink &amp; Lime) themes showing execution telemetry, scenario tracing, and tool-policy enforcement.</em>
 </p>
 
 ---
