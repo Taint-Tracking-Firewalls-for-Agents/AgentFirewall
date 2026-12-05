@@ -6,7 +6,7 @@ from pathlib import Path
 import streamlit as st
 
 from agent.scenarios import Scenario
-from app.components import render_metric_card
+from app.components import render_metric_card, render_themed_json
 
 
 def render_threat_detection(scenarios: list[Scenario]) -> None:
@@ -129,4 +129,4 @@ def render_threat_detection(scenarios: list[Scenario]) -> None:
             """,
             unsafe_allow_html=True,
         )
-        st.json(selected_attack.fixtures)
+        render_themed_json(selected_attack.fixtures, max_height="380px")

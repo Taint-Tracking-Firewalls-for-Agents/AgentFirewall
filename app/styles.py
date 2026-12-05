@@ -22,7 +22,8 @@ def get_theme_css(theme: str = "dark") -> str:
         panel_alt = "#1A1A24"
         ink = "#F4F4FA"
         muted = "#9B9BB0"
-        line = "rgba(244,244,250,0.14)"
+        line = "rgba(244,244,250,0.16)"
+        border_strong = "rgba(244,244,250,0.28)"
         trust = "#59A6FF"
         dye = "#C6F432"
         ok = "#59A6FF"
@@ -32,13 +33,15 @@ def get_theme_css(theme: str = "dark") -> str:
         dye_contrast = "#0A0A0F"
         btn_bg = "#1A1A24"
         btn_hover = "#242432"
+        btn_border = "rgba(244,244,250,0.34)"
+        btn_shadow = "0 1px 0 rgba(0,0,0,0.45)"
         input_bg = "#14141C"
-        input_border = "rgba(244,244,250,0.18)"
+        input_border = "rgba(244,244,250,0.26)"
         input_color = "#F4F4FA"
         sidebar_bg = "#14141C"
         sidebar_ink = "#F4F4FA"
         sidebar_muted = "#9B9BB0"
-        sidebar_line = "rgba(244,244,250,0.14)"
+        sidebar_line = "rgba(244,244,250,0.18)"
         sidebar_input_bg = "#1A1A24"
         sidebar_hover_bg = "#1A1A24"
         sidebar_active_bg = "#1A1A24"
@@ -51,7 +54,8 @@ def get_theme_css(theme: str = "dark") -> str:
         panel_alt = "#EAFBF3"
         ink = "#0A2540"
         muted = "#33536B"
-        line = "rgba(10,37,64,0.16)"
+        line = "rgba(10,37,64,0.22)"
+        border_strong = "rgba(10,37,64,0.34)"
         trust = "#1B5FD6"
         dye = "#E11D48"
         ok = "#0B7A4B"
@@ -61,13 +65,15 @@ def get_theme_css(theme: str = "dark") -> str:
         dye_contrast = "#FFFFFF"
         btn_bg = "#FFFFFF"
         btn_hover = "#EAFBF3"
+        btn_border = "rgba(10,37,64,0.52)"
+        btn_shadow = "0 2px 0 rgba(10,37,64,0.14)"
         input_bg = "#FFFFFF"
-        input_border = "rgba(10,37,64,0.22)"
+        input_border = "rgba(10,37,64,0.38)"
         input_color = "#0A2540"
         sidebar_bg = "#0B1D33"
         sidebar_ink = "#F1F5F9"
         sidebar_muted = "#94A3B8"
-        sidebar_line = "rgba(255,255,255,0.14)"
+        sidebar_line = "rgba(255,255,255,0.22)"
         sidebar_input_bg = "#132B49"
         sidebar_hover_bg = "#153254"
         sidebar_active_bg = "#FFFFFF"
@@ -85,6 +91,7 @@ def get_theme_css(theme: str = "dark") -> str:
   --ink: {ink};
   --muted: {muted};
   --line: {line};
+  --border-strong: {border_strong};
   --trust: {trust};
   --dye: {dye};
   --ok: {ok};
@@ -94,6 +101,8 @@ def get_theme_css(theme: str = "dark") -> str:
   --dye-contrast: {dye_contrast};
   --btn-bg: {btn_bg};
   --btn-hover: {btn_hover};
+  --btn-border: {btn_border};
+  --btn-shadow: {btn_shadow};
   --input-bg: {input_bg};
   --input-border: {input_border};
   --input-color: {input_color};
@@ -230,7 +239,7 @@ p, span, label, div {{
 /* Cards & Panels */
 .obsidian-card, .lab-panel {{
   background: var(--panel) !important;
-  border: 1px solid var(--line) !important;
+  border: 1.5px solid var(--border-strong) !important;
   border-radius: 4px;
   padding: 1rem 1.25rem;
   margin-bottom: 0.85rem;
@@ -239,7 +248,7 @@ p, span, label, div {{
 
 .metric-card-dx {{
   background: var(--panel);
-  border: 1px solid var(--line);
+  border: 1.5px solid var(--border-strong);
   border-top: 3px solid var(--trust);
   border-radius: 4px;
   padding: 1rem;
@@ -280,7 +289,7 @@ p, span, label, div {{
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   background: var(--panel);
-  border: 1px solid var(--line);
+  border: 1.5px solid var(--border-strong);
   border-radius: 4px;
   margin-bottom: 2rem;
 }}
@@ -420,22 +429,59 @@ section[data-testid="stSidebar"] .sidebar-telemetry-card {{
   font-size: 12px !important;
 }}
 
-/* Expander, Code, and Alerts Contrast in Both Themes */
-[data-testid="stExpander"] {{
-  background: var(--panel) !important;
-  border: 1px solid var(--line) !important;
+/* Expander, Code, Alerts & Tooltips Contrast in Both Themes */
+[data-testid="stExpander"],
+[data-testid="stExpander"] > details {{
+  background-color: var(--panel) !important;
+  border: 1.5px solid var(--border-strong) !important;
   border-radius: 4px !important;
+  overflow: hidden !important;
 }}
 
 [data-testid="stExpander"] summary,
-[data-testid="stExpander"] summary * {{
+[data-testid="stExpander"] summary > div,
+[data-testid="stExpanderDetails"] {{
+  background-color: var(--panel) !important;
   color: var(--ink) !important;
 }}
 
-[data-testid="stCode"], pre {{
-  background: var(--panel-alt) !important;
+[data-testid="stExpander"] summary:hover {{
+  background-color: var(--panel-alt) !important;
+}}
+
+[data-testid="stExpander"] summary *,
+[data-testid="stExpander"] summary svg {{
   color: var(--ink) !important;
-  border: 1px solid var(--line) !important;
+  fill: var(--ink) !important;
+}}
+
+[data-testid="stCode"],
+[data-testid="stCode"] > div,
+[data-testid="stCode"] pre,
+pre,
+.themed-json-box {{
+  background-color: var(--panel-alt) !important;
+  color: var(--ink) !important;
+  border: 1.5px solid var(--border-strong) !important;
+  border-radius: 4px !important;
+}}
+
+[data-testid="stCode"] pre,
+.themed-json-box {{
+  padding: 0.85rem 1rem !important;
+  font-family: 'Martian Mono', monospace !important;
+  font-size: 12px !important;
+  line-height: 1.5 !important;
+  overflow: auto !important;
+  margin: 0 !important;
+  white-space: pre-wrap !important;
+  word-break: break-word !important;
+}}
+
+pre code {{
+  color: var(--ink) !important;
+  background: transparent !important;
+  padding: 0 !important;
 }}
 
 code {{
@@ -450,74 +496,229 @@ section[data-testid="stSidebar"] code {{
   background: rgba(255, 255, 255, 0.08) !important;
 }}
 
+/* Streamlit Alerts (st.info / st.warning / st.error / st.success) */
+[data-testid="stAlert"],
+div[data-baseweb="notification"],
+[data-testid="stAlertContainer"] {{
+  background-color: var(--panel) !important;
+  color: var(--ink) !important;
+  border: 1.5px solid var(--border-strong) !important;
+  border-left: 4px solid var(--trust) !important;
+  border-radius: 4px !important;
+}}
+
+[data-testid="stAlert"] *,
+div[data-baseweb="notification"] *,
+[data-testid="stAlertContainer"] * {{
+  color: var(--ink) !important;
+}}
+
+[data-testid="stAlert"] code,
+div[data-baseweb="notification"] code {{
+  color: var(--trust) !important;
+  background: rgba(27, 95, 214, 0.1) !important;
+}}
+
+/* Help Tooltips (? icon popovers) */
+[data-baseweb="tooltip"],
+[data-baseweb="tooltip"] > div,
+[role="tooltip"],
+[data-testid="stTooltipContent"] {{
+  background-color: var(--panel) !important;
+  color: var(--ink) !important;
+  border: 1.5px solid var(--border-strong) !important;
+  border-radius: 4px !important;
+  box-shadow: 0 8px 20px rgba(10, 37, 64, 0.16) !important;
+}}
+
+[data-baseweb="tooltip"] *,
+[role="tooltip"] *,
+[data-testid="stTooltipContent"] * {{
+  color: var(--ink) !important;
+  background-color: transparent !important;
+}}
+
+section[data-testid="stSidebar"] [data-testid="stTooltipHoverTarget"] svg {{
+  color: var(--sidebar-ink) !important;
+  fill: var(--sidebar-ink) !important;
+}}
+
 /* ==========================================================================
    Comprehensive Form Controls & Dropdown Selectboxes (Zero Black Boxes in Light Theme)
    ========================================================================== */
 .stSelectbox,
 [data-testid="stSelectbox"],
-div[data-baseweb="select"],
-div[data-baseweb="select"] > div,
-div[data-baseweb="select"] div[role="combobox"],
-div[data-baseweb="select"] [data-testid="stSelectboxVirtualDropdown"] {{
-  background-color: var(--input-bg) !important;
-  border-color: var(--input-border) !important;
+div[data-baseweb="select"] {{
   color: var(--input-color) !important;
-  border-radius: 3px !important;
 }}
 
-/* Force all inner text, value labels, placeholders and SVG icons in selectbox to inherit theme color */
-[data-testid="stSelectbox"] div,
-[data-testid="stSelectbox"] span,
-[data-testid="stSelectbox"] p,
-div[data-baseweb="select"] div,
-div[data-baseweb="select"] span,
-div[data-baseweb="select"] p,
-div[data-baseweb="select"] svg {{
+div[data-baseweb="select"] > div {{
+  background-color: var(--input-bg) !important;
+  border: 1.5px solid var(--input-border) !important;
+  color: var(--input-color) !important;
+  border-radius: 4px !important;
+}}
+
+section[data-testid="stSidebar"] div[data-baseweb="select"] > div {{
+  background-color: var(--sidebar-input-bg) !important;
+  border: 1.5px solid var(--sidebar-line) !important;
+  color: var(--sidebar-ink) !important;
+}}
+
+/* Inner text, value labels, and SVG icons in selectbox */
+[data-testid="stSelectbox"] div[data-baseweb="select"] span,
+[data-testid="stSelectbox"] div[data-baseweb="select"] p,
+[data-testid="stSelectbox"] div[data-baseweb="select"] input,
+[data-testid="stSelectbox"] div[data-baseweb="select"] svg {{
   color: var(--input-color) !important;
   fill: var(--input-color) !important;
-  background-color: transparent !important;
 }}
 
-/* Dropdown popover menu & options list when clicked */
+section[data-testid="stSidebar"] [data-testid="stSelectbox"] div[data-baseweb="select"] span,
+section[data-testid="stSidebar"] [data-testid="stSelectbox"] div[data-baseweb="select"] p,
+section[data-testid="stSidebar"] [data-testid="stSelectbox"] div[data-baseweb="select"] input,
+section[data-testid="stSidebar"] [data-testid="stSelectbox"] div[data-baseweb="select"] svg {{
+  color: var(--sidebar-ink) !important;
+  fill: var(--sidebar-ink) !important;
+}}
+
+/* Streamlit 1.67+ React-Aria ComboBox & Virtual Dropdown (Light & Dark parity) */
+[data-testid="stSelectbox"] .react-aria-ComboBox > div[role="group"] {{
+  background-color: var(--input-bg) !important;
+  border: 1.5px solid var(--input-border) !important;
+  color: var(--input-color) !important;
+  border-radius: 4px !important;
+}}
+
+[data-testid="stSelectbox"] .react-aria-ComboBox input {{
+  background-color: transparent !important;
+  color: var(--input-color) !important;
+  -webkit-text-fill-color: var(--input-color) !important;
+}}
+
+[data-testid="stSelectbox"] .react-aria-ComboBox button {{
+  background-color: var(--panel-alt) !important;
+  color: var(--input-color) !important;
+  border-left: 1px solid var(--line) !important;
+}}
+
+[data-testid="stSelectbox"] .react-aria-ComboBox button svg {{
+  color: var(--input-color) !important;
+  stroke: var(--input-color) !important;
+  fill: none !important;
+}}
+
+section[data-testid="stSidebar"] [data-testid="stSelectbox"] .react-aria-ComboBox > div[role="group"] {{
+  background-color: var(--sidebar-input-bg) !important;
+  border: 1.5px solid var(--sidebar-line) !important;
+  color: var(--sidebar-ink) !important;
+}}
+
+section[data-testid="stSidebar"] [data-testid="stSelectbox"] .react-aria-ComboBox input {{
+  color: var(--sidebar-ink) !important;
+  -webkit-text-fill-color: var(--sidebar-ink) !important;
+}}
+
+section[data-testid="stSidebar"] [data-testid="stSelectbox"] .react-aria-ComboBox button {{
+  background-color: transparent !important;
+  color: var(--sidebar-ink) !important;
+  border-left: 1px solid var(--sidebar-line) !important;
+}}
+
+section[data-testid="stSidebar"] [data-testid="stSelectbox"] .react-aria-ComboBox button svg {{
+  color: var(--sidebar-ink) !important;
+  stroke: var(--sidebar-ink) !important;
+  fill: none !important;
+}}
+
+/* Dropdown popover menu & options list when clicked (including virtualized portals) */
 div[data-baseweb="popover"],
 div[data-baseweb="popover"] > div,
-div[data-baseweb="popover"] ul,
+div[data-baseweb="menu"],
+div[data-baseweb="menu"] > div,
+[data-testid="stSelectboxVirtualDropdown"],
+[data-testid="stSelectboxVirtualDropdown"] > div,
+[data-testid="stSelectboxVirtualDropdown"] > div > div,
+[role="listbox"],
+[role="option"],
 ul[role="listbox"],
 ul[role="listbox"] li,
 li[role="option"] {{
   background-color: var(--panel) !important;
   color: var(--ink) !important;
-  border-color: var(--line) !important;
 }}
 
+div[data-baseweb="popover"] > div,
+[data-testid="stSelectboxVirtualDropdown"] {{
+  border: 1.5px solid var(--border-strong) !important;
+  border-radius: 4px !important;
+  box-shadow: 0 10px 26px rgba(10, 37, 64, 0.18) !important;
+}}
+
+[role="listbox"] [role="option"]:hover,
+[role="listbox"] [role="option"][aria-selected="true"],
+[role="listbox"] [role="option"][data-focused="true"],
 ul[role="listbox"] li:hover,
 ul[role="listbox"] li[aria-selected="true"],
 li[role="option"]:hover,
-li[role="option"][aria-selected="true"] {{
+li[role="option"][aria-selected="true"],
+[data-testid="stSelectboxVirtualDropdown"] li:hover,
+[data-testid="stSelectboxVirtualDropdown"] li[aria-selected="true"] {{
   background-color: var(--panel-alt) !important;
   color: var(--ink) !important;
 }}
 
-ul[role="listbox"] li span,
-li[role="option"] span {{
+div[data-baseweb="popover"] li *,
+[role="listbox"] [role="option"] *,
+ul[role="listbox"] li *,
+li[role="option"] * {{
   color: var(--ink) !important;
+  background-color: transparent !important;
 }}
 
 /* Text Inputs, Textareas & Search Boxes */
-.stTextInput,
-[data-testid="stTextInput"],
 div[data-baseweb="input"],
-div[data-baseweb="input"] > div {{
+div[data-baseweb="input"] > div,
+div[data-baseweb="textarea"],
+div[data-baseweb="textarea"] > div,
+div[data-baseweb="base-input"] {{
   background-color: var(--input-bg) !important;
-  border-color: var(--input-border) !important;
   color: var(--input-color) !important;
-  border-radius: 3px !important;
+  border-radius: 4px !important;
 }}
 
-div[data-baseweb="input"] input,
+div[data-baseweb="input"],
+div[data-baseweb="textarea"] {{
+  border: 1.5px solid var(--input-border) !important;
+}}
+
+div[data-baseweb="input"]:focus-within,
+div[data-baseweb="textarea"]:focus-within {{
+  border-color: var(--trust) !important;
+  box-shadow: 0 0 0 1px var(--trust) !important;
+}}
+
+div[data-baseweb="base-input"] input,
+div[data-baseweb="base-input"] textarea,
 input, textarea {{
-  background-color: transparent !important;
+  background-color: var(--input-bg) !important;
   color: var(--input-color) !important;
+  -webkit-text-fill-color: var(--input-color) !important;
+  caret-color: var(--input-color) !important;
+}}
+
+input::placeholder,
+textarea::placeholder {{
+  color: var(--muted) !important;
+  -webkit-text-fill-color: var(--muted) !important;
+  opacity: 0.78 !important;
+}}
+
+/* Toggles & Checkboxes visible outline */
+[data-testid="stCheckbox"] label > div:first-child,
+div[data-baseweb="checkbox"] > div:first-child {{
+  border: 1.5px solid var(--input-border) !important;
+  background-color: var(--panel-alt) !important;
 }}
 
 /* Sidebar Navigation Smooth Interactive Transitions */
@@ -533,50 +734,83 @@ input, textarea {{
   cursor: pointer !important;
 }}
 
-/* Buttons */
-.stButton > button {{
+/* Buttons (Crisp tactile outline & high contrast) */
+.stButton > button,
+button[data-testid="stBaseButton-secondary"],
+button[data-testid="stBaseButton-primary"],
+button[kind="secondary"],
+button[kind="primary"] {{
   background-color: var(--btn-bg) !important;
   color: var(--ink) !important;
-  border: 1px solid var(--line) !important;
-  border-radius: 3px !important;
+  border: 1.5px solid var(--btn-border) !important;
+  box-shadow: var(--btn-shadow) !important;
+  border-radius: 4px !important;
   font-family: 'Martian Mono', monospace !important;
   font-size: 12px !important;
   font-weight: 600 !important;
-  transition: all 0.15s ease;
+  transition: all 0.15s ease !important;
   padding: 0.5rem 1rem !important;
 }}
 
-.stButton > button:hover {{
-  background-color: var(--btn-hover) !important;
-  border-color: var(--trust) !important;
+.stButton > button *,
+button[data-testid="stBaseButton-secondary"] *,
+button[data-testid="stBaseButton-primary"] * {{
   color: var(--ink) !important;
 }}
 
-/* Policy Table */
+.stButton > button:hover,
+button[data-testid="stBaseButton-secondary"]:hover,
+button[data-testid="stBaseButton-primary"]:hover {{
+  background-color: var(--btn-hover) !important;
+  border-color: var(--trust) !important;
+  color: var(--ink) !important;
+  transform: translateY(-1px);
+}}
+
+/* Policy & Telemetry Data Tables */
+.themed-table-wrap {{
+  background: var(--panel);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 4px;
+  overflow: auto;
+  margin-bottom: 0.85rem;
+}}
+
 .policy-table {{
   width: 100%;
   border-collapse: collapse;
-  margin-top: 0.5rem;
+  margin: 0;
   font-family: 'Martian Mono', monospace;
   font-size: 12px;
+  background: var(--panel);
 }}
 
 .policy-table th {{
   text-align: left;
-  padding: 0.75rem 1rem;
-  border-bottom: 2px solid var(--line);
-  color: var(--muted);
+  padding: 0.7rem 0.95rem;
+  background: var(--panel-alt);
+  border-bottom: 2px solid var(--border-strong);
+  color: var(--ink);
   text-transform: uppercase;
   font-size: 11px;
+  font-weight: 700;
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }}
 
 .policy-table td {{
-  padding: 0.75rem 1rem;
+  padding: 0.65rem 0.95rem;
   border-bottom: 1px solid var(--line);
   color: var(--ink);
+  vertical-align: top;
 }}
 
-.policy-table tr:hover {{
+.policy-table tr:last-child td {{
+  border-bottom: none;
+}}
+
+.policy-table tr:hover td {{
   background: var(--panel-alt);
 }}
 
@@ -605,8 +839,8 @@ input, textarea {{
 /* Hero Trace & Animated Pipe Flow */
 .trace-container {{
   background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 2px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 4px;
   padding: 2.25rem 2rem;
   margin-bottom: 2rem;
   position: relative;

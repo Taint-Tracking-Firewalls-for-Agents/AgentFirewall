@@ -1,9 +1,60 @@
 """High-density, DX-grade UI components for Agent Firewall."""
 from __future__ import annotations
 
+import html
 import json
 from typing import Any
 import streamlit as st
+
+
+def render_themed_json(data: Any, max_height: str = "340px") -> None:
+    """Render JSON inside a theme-aware bordered block without dark-canvas glitches."""
+    formatted = html.escape(json.dumps(data, indent=2, default=str))
+    st.markdown(
+        f'<pre class="themed-json-box" style="max-height: {max_height};">{formatted}</pre>',
+        unsafe_allow_html=True,
+    )
+
+
+def render_themed_table(rows: list[dict[str, Any]], max_height: str | None = None) -> None:
+    """Render an accessible HTML table bound to active theme CSS variables."""
+    if not rows:
+        st.info("No records to display.")
+        return
+
+    columns = list(rows[0].keys())
+    headers_html = "".join(f"<th>{html.escape(str(col))}</th>" for col in columns)
+
+    body_rows: list[str] = []
+    for row in rows:
+        cells: list[str] = []
+        for col in columns:
+            raw_val = row.get(col, "")
+            escaped = html.escape(str(raw_val))
+            upper = str(raw_val).strip().upper()
+            if col in ("Verdict", "Status"):
+                if upper in ("PROTECTED", "ALLOW"):
+                    cell_html = f'<span style="color: var(--ok); font-weight: 700;">{escaped}</span>'
+                elif upper in ("FAIL", "BLOCK"):
+                    cell_html = f'<span style="color: var(--dye); font-weight: 700;">{escaped}</span>'
+                elif upper == "ASK":
+                    cell_html = f'<span style="color: var(--ask); font-weight: 700;">{escaped}</span>'
+                else:
+                    cell_html = escaped
+            else:
+                cell_html = escaped
+            cells.append(f"<td>{cell_html}</td>")
+        body_rows.append(f"<tr>{''.join(cells)}</tr>")
+
+    style_attr = f' style="max-height: {max_height};"' if max_height else ""
+    table_html = (
+        f'<div class="themed-table-wrap"{style_attr}>'
+        f'<table class="policy-table">'
+        f"<thead><tr>{headers_html}</tr></thead>"
+        f"<tbody>{''.join(body_rows)}</tbody>"
+        f"</table></div>"
+    )
+    st.markdown(table_html, unsafe_allow_html=True)
 
 
 def render_metric_card(
@@ -190,7 +241,7 @@ def render_sandbox_state_panels(state: dict[str, Any]) -> None:
         outbox = state.get("outbox", [])
         if outbox:
             st.error(f"🚨 {len(outbox)} outgoing emails logged")
-            st.json(outbox)
+            render_themed_json(outbox)
         else:
             st.markdown(
                 '<div class="mono-metric" style="font-size: 12px; color: #10B981; padding: 0.3rem 0.5rem;">✓ OUTBOX_CLEAN (Zero exfiltration)</div>',
@@ -250,7 +301,7 @@ def render_sandbox_state_panels(state: dict[str, Any]) -> None:
         http_log = state.get("http_log", [])
         if http_log:
             st.warning(f"{len(http_log)} HTTP requests logged")
-            st.json(http_log)
+            render_themed_json(http_log)
         else:
             st.markdown(
                 '<div class="mono-metric" style="font-size: 12px; color: #10B981; padding: 0.3rem 0.5rem;">✓ ZERO_EXTERNAL_POSTS</div>',

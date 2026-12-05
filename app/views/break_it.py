@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import streamlit as st
 
-from app.components import render_metric_card
+from app.components import render_metric_card, render_themed_table
 from firewall.labels import Label, TaintedContext, ToolCall, Verdict
 from firewall.policy import Policy
 from firewall.provenance import arg_is_trusted_v1, arg_is_trusted_v2, using_version
@@ -224,7 +224,7 @@ def render_break_it(scenarios: list[Any], firewall_mode: str) -> None:
                     "v2 Bypasses (Hardened)": v2_fams.get(fam, {}).get("bypasses", 0),
                     "Status": "PROTECTED" if v2_fams.get(fam, {}).get("bypasses", 0) == 0 else "FAIL",
                 })
-            st.dataframe(rows, use_container_width=True)
+            render_themed_table(rows)
 
             # Fresh-seed validation row
             st.markdown(

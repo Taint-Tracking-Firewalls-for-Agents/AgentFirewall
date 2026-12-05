@@ -3,11 +3,10 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-import pandas as pd
 import streamlit as st
 import yaml
 
-from app.components import render_metric_card
+from app.components import render_metric_card, render_themed_table
 
 
 def render_agent_monitoring(selected_agent: str, firewall_mode: str) -> None:
@@ -144,4 +143,4 @@ def render_agent_monitoring(selected_agent: str, firewall_mode: str) -> None:
             "Approval / Exception": approval_text,
         })
 
-    st.dataframe(pd.DataFrame(tool_rows), use_container_width=True, hide_index=True)
+    render_themed_table(tool_rows)

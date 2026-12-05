@@ -4,10 +4,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
-import pandas as pd
 import streamlit as st
 
-from app.components import render_metric_card
+from app.components import render_metric_card, render_themed_json, render_themed_table
 
 
 def get_all_benchmark_events(repo_root: Path) -> list[dict[str, Any]]:
@@ -144,7 +143,7 @@ def render_event_logs() -> None:
         filtered = [e for e in filtered if q in json.dumps(e).lower()]
 
     st.markdown(
-        f'<div class="mono-metric" style="font-size: 11px; color: #64748B; margin-bottom: 0.5rem;">MATCHING RECORDS: {len(filtered)}</div>',
+        f'<div class="mono-metric" style="font-size: 11px; color: var(--muted); margin-bottom: 0.5rem;">MATCHING RECORDS: {len(filtered)}</div>',
         unsafe_allow_html=True,
     )
 
@@ -176,7 +175,7 @@ def render_event_logs() -> None:
                 "Verdict": verdict or "-",
                 "Type": etype,
             })
-        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+        render_themed_table(rows, max_height="420px")
 
         st.markdown(
             """
@@ -205,6 +204,6 @@ def render_event_logs() -> None:
                 header_str += f" — {verdict_icon} {ev['verdict']}"
 
             with st.expander(header_str):
-                st.json(ev)
+                render_themed_json(ev)
     else:
         st.info("No logs match the current filter criteria.")
