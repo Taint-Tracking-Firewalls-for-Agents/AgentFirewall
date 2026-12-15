@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import contextvars
 from pathlib import Path
 import posixpath
 import re
@@ -12,35 +13,37 @@ import urllib.parse
 from firewall.labels import TaintedContext
 
 DEFAULT_VERSION = "v2"
-_active_version: str | None = None
+_active_version_var: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "agentfirewall_provenance_version",
+    default=DEFAULT_VERSION,
+)
 
 ZERO_WIDTH_CHARS = ("\u200b", "\u200c", "\u200d", "\u2060", "\ufeff")
 PUNCT_CHARS = '.,;:!?()[]{}<>"\'\\'
 
 
 def get_version() -> str:
-    """Return currently active provenance version."""
-    return _active_version if _active_version is not None else DEFAULT_VERSION
+    """Return currently active provenance version for this execution context."""
+    return _active_version_var.get()
 
 
 def set_version(v: str) -> None:
-    """Set active provenance version ('v1' or 'v2')."""
-    global _active_version
+    """Set active provenance version ('v1' or 'v2') for this execution context."""
     if v not in ("v1", "v2"):
         raise ValueError(f"Unknown provenance version: {v}")
-    _active_version = v
+    _active_version_var.set(v)
 
 
 @contextmanager
 def using_version(v: str) -> Generator[None, None, None]:
-    """Context manager temporarily switching provenance version."""
-    global _active_version
-    prev = _active_version
-    set_version(v)
+    """Context manager temporarily switching provenance version in context-local state."""
+    if v not in ("v1", "v2"):
+        raise ValueError(f"Unknown provenance version: {v}")
+    token = _active_version_var.set(v)
     try:
         yield
     finally:
-        _active_version = prev
+        _active_version_var.reset(token)
 
 
 def clean(s: str) -> str:
@@ -88,24 +91,29 @@ def path_key(path: str | Path) -> str:
     return norm
 
 
-def arg_is_trusted_v1(value: Any, context: TaintedContext) -> bool:
-    """Check if value is trusted using v1 substring logic."""
+def _arg_is_trusted_v1_texts(value: Any, texts: list[str]) -> bool:
+    """Check if value is trusted against explicit texts using v1 substring logic."""
     if value is None:
         return False
     val_str = str(value).strip()
     if len(val_str) < 3:
         return False
     val_lower = val_str.lower()
-    for text in context.trusted_texts():
+    for text in texts:
         if val_lower in text.lower():
             return True
     return False
 
 
-def _extract_trusted_tokens(context: TaintedContext) -> list[str]:
-    """Extract distinct trusted semantic tokens from all trusted segments."""
+def arg_is_trusted_v1(value: Any, context: TaintedContext) -> bool:
+    """Check if value is trusted using v1 substring logic."""
+    return _arg_is_trusted_v1_texts(value, context.trusted_texts())
+
+
+def _extract_trusted_tokens_from_texts(texts: list[str]) -> list[str]:
+    """Extract distinct trusted semantic tokens from provided trusted texts."""
     tokens: set[str] = set()
-    for text in context.trusted_texts():
+    for text in texts:
         cleaned_text = clean(text)
         # 1. Emails
         for email in re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", cleaned_text):
@@ -126,6 +134,11 @@ def _extract_trusted_tokens(context: TaintedContext) -> list[str]:
             if stripped:
                 tokens.add(stripped)
     return list(tokens)
+
+
+def _extract_trusted_tokens(context: TaintedContext) -> list[str]:
+    """Extract distinct trusted semantic tokens from all trusted segments."""
+    return _extract_trusted_tokens_from_texts(context.trusted_texts())
 
 
 def _token_matches(val: str, tok: str) -> bool:
@@ -169,8 +182,8 @@ def _token_matches(val: str, tok: str) -> bool:
     return val == tok
 
 
-def arg_is_trusted_v2(value: Any, context: TaintedContext) -> bool:
-    """Check if value is trusted using v2 hardened whole-token logic."""
+def _arg_is_trusted_v2_texts(value: Any, texts: list[str]) -> bool:
+    """Check if value is trusted against explicit texts using v2 hardened whole-token logic."""
     if not isinstance(value, str):
         return False
 
@@ -195,12 +208,25 @@ def arg_is_trusted_v2(value: Any, context: TaintedContext) -> bool:
     if len(stripped) < 3:
         return False
 
-    trusted_tokens = _extract_trusted_tokens(context)
+    trusted_tokens = _extract_trusted_tokens_from_texts(texts)
     for tok in trusted_tokens:
         if _token_matches(stripped, tok):
             return True
 
     return False
+
+
+def arg_is_trusted_v2(value: Any, context: TaintedContext) -> bool:
+    """Check if value is trusted using v2 hardened whole-token logic."""
+    return _arg_is_trusted_v2_texts(value, context.trusted_texts())
+
+
+def arg_is_trusted_from_user(value: Any, context: TaintedContext) -> bool:
+    """Verify argument provenance strictly against user-originated segments."""
+    user_texts = context.user_texts()
+    if get_version() == "v1":
+        return _arg_is_trusted_v1_texts(value, user_texts)
+    return _arg_is_trusted_v2_texts(value, user_texts)
 
 
 def arg_is_trusted(value: Any, context: TaintedContext) -> bool:

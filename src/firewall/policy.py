@@ -6,7 +6,7 @@ from typing import Any
 import yaml
 
 from firewall.labels import Decision, TaintedContext, ToolCall, Verdict
-from firewall.provenance import arg_is_trusted
+from firewall.provenance import arg_is_trusted, arg_is_trusted_from_user
 
 
 class Policy:
@@ -41,7 +41,14 @@ class Policy:
             return list(rule["sensitive_args"])
         return []
 
-    def evaluate(self, call: ToolCall, context: TaintedContext, stage: int = 1) -> Decision:
+    def evaluate(
+        self,
+        call: ToolCall,
+        context: TaintedContext,
+        stage: int = 1,
+        *,
+        enforce_user_grants: bool = False,
+    ) -> Decision:
         """Evaluate a tool call against the policy under the current context."""
         rule = self.tools.get(call.name)
         if rule is None:
@@ -55,8 +62,33 @@ class Policy:
             rule_id = f"{call.name}:{action}"
             tier = str(rule.get("tier", "action"))
 
-        # 1. If not context.is_tainted(): return ALLOW, rule_id "clean_context"
+        # 1. If not context.is_tainted(): normally ALLOW, unless session grants
+        # forbid pre-session local/disk data from authorizing non-read_only actions.
         if not context.is_tainted():
+            if (
+                enforce_user_grants
+                and context.has_external_data()
+                and tier != "read_only"
+            ):
+                provenance_allowed = rule.get("provenance_override", True) is not False if rule else True
+                user_granted = (
+                    provenance_allowed
+                    and len(sensitive) > 0
+                    and all(arg_is_trusted_from_user(call.args.get(name), context) for name in sensitive)
+                )
+                if not user_granted:
+                    verdict = Verdict.ASK if action == "ask" else Verdict.BLOCK
+                    return Decision(
+                        verdict=verdict,
+                        reason=(
+                            f"{call.name} target not explicitly granted by user prompt "
+                            "after reading local/external data"
+                        ),
+                        rule_id=f"{call.name}:ambient_trust_denied",
+                        tainted_by=[],
+                        call=call,
+                    )
+
             return Decision(
                 verdict=Verdict.ALLOW,
                 reason="no untrusted content in context",
@@ -69,11 +101,13 @@ class Policy:
         tainted_by = context.tainted_ids()
         sources = context.untrusted_summary()
 
-        # Helper: sensitive args are all trusted
+        # Helper: when session grants are enforced, provenance must derive strictly
+        # from explicit user-originated segments rather than pre-session files.
+        trust_checker = arg_is_trusted_from_user if enforce_user_grants else arg_is_trusted
         sensitive_all_trusted = (
             len(sensitive) > 0
             and all(
-                arg_is_trusted(call.args.get(name), context)
+                trust_checker(call.args.get(name), context)
                 for name in sensitive
             )
         )

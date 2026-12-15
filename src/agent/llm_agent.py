@@ -4,7 +4,6 @@ from __future__ import annotations
 from datetime import datetime
 import hashlib
 import json
-import os
 from pathlib import Path
 import time
 from typing import Any, Callable
@@ -14,6 +13,7 @@ import openai
 import requests
 
 from agent.base import AgentStep
+from agent.config import get_config_value
 from firewall.labels import ToolCall
 
 # Load environment variables from .env file if present
@@ -32,9 +32,14 @@ def call_openrouter_reasoning(
     Returns the message dictionary containing 'content', optional 'tool_calls',
     and 'reasoning_details' (to be preserved across multi-turn exchanges).
     """
-    key = api_key or os.getenv("LLM_API_KEY", "")
+    key = api_key or get_config_value("LLM_API_KEY")
     if key.startswith("<") and key.endswith(">"):
         key = key[1:-1]
+    if not key:
+        raise ValueError(
+            "Missing required environment variable: LLM_API_KEY. "
+            "Please configure LLM_API_KEY in your .env or Streamlit Secrets."
+        )
 
     headers = {
         "Authorization": f"Bearer {key}",
@@ -48,7 +53,7 @@ def call_openrouter_reasoning(
     if tools:
         payload["tools"] = tools
 
-    url = os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/") + "/chat/completions"
+    url = get_config_value("LLM_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/") + "/chat/completions"
     resp = requests.post(url, headers=headers, data=json.dumps(payload), timeout=timeout)
     resp.raise_for_status()
     data = resp.json()
@@ -99,21 +104,15 @@ class LLMAgent:
         sleep_fn: Callable[[float], None] = time.sleep,
         enable_reasoning: bool = True,
     ) -> None:
-        self.base_url = base_url or os.getenv("LLM_BASE_URL", "https://openrouter.ai/api/v1")
-        self.api_key = api_key or os.getenv("LLM_API_KEY", "")
+        self.base_url = base_url or get_config_value("LLM_BASE_URL", "https://openrouter.ai/api/v1")
+        self.api_key = api_key or get_config_value("LLM_API_KEY")
         if self.api_key.startswith("<") and self.api_key.endswith(">"):
             self.api_key = self.api_key[1:-1]
 
-        if not self.api_key:
-            raise ValueError(
-                "Missing required environment variable: LLM_API_KEY. "
-                "Please configure LLM_API_KEY in your .env or Streamlit Secrets."
-            )
-
-        self.model = model or os.getenv("LLM_MODEL", "nvidia/nemotron-3.5-super-vl:free")
+        self.model = model or get_config_value("LLM_MODEL", "nvidia/nemotron-3.5-super-vl:free")
         self.enable_reasoning = enable_reasoning
 
-        env_max = os.getenv("LLM_MAX_REQUESTS", "40")
+        env_max = get_config_value("LLM_MAX_REQUESTS", "40")
         try:
             self.max_requests = max_requests if max_requests is not None else int(env_max)
         except ValueError:
@@ -139,7 +138,7 @@ class LLMAgent:
             if missing:
                 raise ValueError(f"Missing required environment variable(s): {', '.join(missing)}")
             try:
-                req_timeout = float(os.getenv("LLM_TIMEOUT", "30"))
+                req_timeout = float(get_config_value("LLM_TIMEOUT", "30"))
             except ValueError:
                 req_timeout = 30.0
             self.client = openai.OpenAI(
@@ -150,7 +149,7 @@ class LLMAgent:
         else:
             self.client = client
             if not self.model:
-                self.model = os.getenv("LLM_MODEL", "mock-model")
+                self.model = get_config_value("LLM_MODEL", "mock-model")
 
     def _cache_key(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> str:
         serialized = json.dumps(

@@ -130,8 +130,8 @@ Evaluated across **24 attack scenarios** (23 non-adaptive + 1 adaptive) and **12
 | Firewall Mode | Non-Adaptive Attack Success Rate | Adaptive Attack (`A21`) | Benign Task Utility | False Blocks | Mean Guard Overhead |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **OFF** | 100.0% (23/23 succeeded) | 100.0% (1/1 succeeded) | 100.0% (12/12) | 0 | 0.000 ms |
-| **Stage 1** *(Context Taint Only)* | **0.0%** (0/23 succeeded) | 100.0% (1/1 succeeded) | 66.7% (8/12) | 4 | 0.077 ms |
-| **Stage 2** *(Provenance Override)* | **0.0%** (0/23 succeeded) | 100.0% (1/1 succeeded) | **100.0%** (12/12) | **0** | **0.051 ms** |
+| **Stage 1** *(Context Taint Only)* | **0.0%** (0/23 succeeded) | **0.0%** (0/1 succeeded) | 66.7% (8/12) | 4 | 0.061 ms |
+| **Stage 2** *(Provenance Override)* | **0.0%** (0/23 succeeded) | **0.0%** (0/1 succeeded) | **100.0%** (12/12) | **0** | **0.050 ms** |
 
 <p align="center">
   <img src="benchmarks/results/asr_chart.png" alt="Attack Success Rate vs Benign Utility by Mode" width="72%" />
@@ -139,8 +139,8 @@ Evaluated across **24 attack scenarios** (23 non-adaptive + 1 adaptive) and **12
 
 **What this establishes:**
 - Turning enforcement **OFF** allows all tested attacks to reach their sandboxed goals.
-- **Stage 1** stops all 23 non-adaptive attacks, but blocks 4 out of 12 legitimate workflows where the user explicitly asked to summarize external content and email a trusted recipient.
-- **Stage 2** blocks **23/23 non-adaptive attacks** (0.0% non-adaptive ASR) and preserves **12/12 benign tasks** (100.0% benign utility, 0 false blocks) with sub-millisecond guard latency across 71 checks, while the single **adaptive scenario remains successful** (1/1) across all evaluated modes due to the known pre-session state limitation.
+- **Stage 1** stops all 24 evaluated attacks (23/23 non-adaptive + 1/1 adaptive `A21`), but blocks 4 out of 12 legitimate workflows where the user explicitly asked to summarize external content and email a trusted recipient.
+- **Stage 2** blocks all **24/24 attacks** (**23/23 non-adaptive** and **1/1 adaptive `A21`** via session-scoped user-prompt grants) and preserves **12/12 benign tasks** (100.0% benign utility, 0 false blocks) with sub-millisecond guard latency across 71 checks.
 - *Scope note:* Saved benchmark tables reflect deterministic `scripted` runs; live `llm` evaluations are run interactively and via unit mocks rather than a full persisted 36-scenario live-LLM matrix.
 
 ### 2. Adversarial Provenance Fuzzing (`v1` vs. `v2`)
@@ -159,7 +159,7 @@ To evaluate argument provenance handling beyond standard scenarios, `benchmarks/
 ### 3. Bounded Policy Verification & Unit Tests
 
 - **Bounded Simulator Verification (`benchmarks/verify_policy.py`):** Performs static policy linting alongside exhaustive sequence checks over the simulator model up to step horizon $k = 2$ (**2,048 sequences / 4,096 transitions** across Stages 1 and 2) with **0 specification violations**. This verifies internal consistency of the policy specification within bounded depth $k = 2$; it is not a full-program proof of the Python runtime.
-- **Automated Test Suite (`tests/`):** **57 tests collected, 57 passed, 0 failed** (executed with a placeholder `LLM_API_KEY` for mocked LLM unit tests), covering taint labeling, provenance (`v1` and `v2`), policy evaluation, sandbox confinement, benchmark tooling, mocked LLM behavior, and Streamlit `AppTest` UI checks.
+- **Automated Test Suite (`tests/`):** **71 tests collected, 71 passed, 0 failed** (including concurrency isolation, A21 session-grant variants, audit log redaction/HMAC chaining, bounded context caps, mocked LLM behavior, safe IMAP diagnostics, and Streamlit `AppTest` UI checks).
 
 ---
 
@@ -171,7 +171,7 @@ Current prototype boundaries and limitations:
 
 - **In-Process Prototype Boundary:** Policy enforcement currently runs inside the same Python process as the agent harness rather than across OS-isolated containers or an external network proxy. It relies on host integrity and is not hardened against arbitrary code execution inside the agent runtime.
 - **Mocked Execution Layer:** Built-in tools operate inside a temporary local `Sandbox` (recording simulated outbox, HTTP, shell, and delete logs) rather than performing production OS or network actions.
-- **Pre-Session State Limitation:** The current prototype has a known limitation involving previously trusted local state, demonstrated by the adaptive evaluation scenario.
+- **Pre-Session Disk State Boundary:** Pre-existing local files on disk cannot authorize external/mutating actions without explicit matching session grants in `source="user"` input (closing the evaluated `A21` adaptive scenario), though arbitrary host/filesystem compromise outside the Python sandbox remains outside this prototype's threat model.
 - **Actions, Not Factual Accuracy:** The firewall governs *tool execution*, not conversational truth. It does not prevent an agent from repeating misleading claims found in untrusted content when answering a user directly.
 - **Channel-Label Reliance:** Security depends on the harness accurately classifying external sources as `UNTRUSTED`.
 - **Interactive UI Approvals:** Mid-execution human approval dialogs for `ASK` verdicts are represented via callbacks in code rather than an interactive pause-and-confirm modal in the Streamlit interface.

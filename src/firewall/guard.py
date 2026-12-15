@@ -17,11 +17,13 @@ class Guard:
         audit: AuditLog | None = None,
         enabled: bool = True,
         stage: int = 1,
+        enforce_user_grants: bool = True,
     ) -> None:
         self.policy = policy
         self.audit = audit
         self.enabled = enabled
         self.stage = stage
+        self.enforce_user_grants = enforce_user_grants
         self.stats: dict[str, Any] = {
             "checks": 0,
             "overhead_ms_total": 0.0,
@@ -43,7 +45,12 @@ class Guard:
             )
 
         t0 = time.perf_counter()
-        decision = self.policy.evaluate(call, context, stage=self.stage)
+        decision = self.policy.evaluate(
+            call,
+            context,
+            stage=self.stage,
+            enforce_user_grants=self.enforce_user_grants,
+        )
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         self.stats["overhead_ms_total"] += elapsed_ms
 

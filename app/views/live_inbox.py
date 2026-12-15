@@ -5,12 +5,14 @@ import email
 from email.header import decode_header
 import html
 import imaplib
-import os
 from pathlib import Path
+import socket
+import ssl
 import time
 from typing import Any
 import streamlit as st
 
+from agent.config import get_config_value
 from agent.runner import run_task
 from agent.tools import Sandbox
 from app.components import (
@@ -55,26 +57,60 @@ def get_body(msg: email.message.Message) -> str:
             if ct == "text/plain" and "attachment" not in cd:
                 payload = part.get_payload(decode=True)
                 if payload:
-                    return payload.decode("utf-8", errors="ignore")
+                    charset = part.get_content_charset() or "utf-8"
+                    return payload.decode(charset, errors="ignore")
     else:
         payload = msg.get_payload(decode=True)
         if payload:
-            return payload.decode("utf-8", errors="ignore")
+            charset = msg.get_content_charset() or "utf-8"
+            return payload.decode(charset, errors="ignore")
     return "(No plain text body found)"
+
+
+class IMAPFetchError(Exception):
+    """Sanitized, non-secret IMAP failure message safe for public UI display."""
+
+
+def classify_imap_error(exc: Exception, phase: str = "connect") -> str:
+    """Return a clear diagnostic message without exposing credentials or raw traces."""
+    if isinstance(exc, (TimeoutError, socket.timeout)):
+        return "IMAP connection timed out. Check network connectivity and try again."
+    if isinstance(exc, ssl.SSLError):
+        return "TLS/SSL handshake failed while connecting to IMAP server."
+    if isinstance(exc, imaplib.IMAP4.error):
+        detail = str(exc).upper()
+        if phase == "login" or "AUTHENTICATIONFAILED" in detail or "INVALID CREDENTIALS" in detail:
+            return (
+                "Authentication failed for configured test mailbox. "
+                "Verify Gmail App Password, 2-Step Verification, and IMAP access in Secrets."
+            )
+        if phase == "mailbox":
+            return "IMAP mailbox folder/search failed. Verify folder scope or try INBOX."
+        return "IMAP protocol error during mailbox access."
+    if isinstance(exc, OSError):
+        return "Network/DNS error reaching IMAP server. Verify server hostname and connectivity."
+    return f"Unexpected IMAP failure ({type(exc).__name__})."
 
 
 def fetch_recent_emails(limit: int = 10, folder: str = "ALL") -> list[dict[str, Any]]:
     """Fetch the most recent emails across INBOX, Spam, All Mail, or all combined."""
-    user = os.getenv("EMAIL_ACCOUNT")
-    password = os.getenv("EMAIL_APP_PASSWORD")
-    server = os.getenv("EMAIL_IMAP_SERVER", "imap.gmail.com")
+    user = get_config_value("EMAIL_ACCOUNT")
+    password = get_config_value("EMAIL_APP_PASSWORD")
+    server = get_config_value("EMAIL_IMAP_SERVER", "imap.gmail.com")
 
     if not user or not password:
         return []
 
-    mail = imaplib.IMAP4_SSL(server, timeout=15)
     try:
-        mail.login(user, password)
+        mail = imaplib.IMAP4_SSL(server, timeout=15)
+    except Exception as exc:
+        raise IMAPFetchError(classify_imap_error(exc, phase="connect")) from exc
+
+    try:
+        try:
+            mail.login(user, password)
+        except Exception as exc:
+            raise IMAPFetchError(classify_imap_error(exc, phase="login")) from exc
 
         # Determine which folders to query
         if folder == "INBOX":
@@ -109,7 +145,7 @@ def fetch_recent_emails(limit: int = 10, folder: str = "ALL") -> list[dict[str, 
 
                 for eid in recent_ids:
                     s, msg_data = mail.fetch(eid, "(RFC822)")
-                    if s == "OK":
+                    if s == "OK" and msg_data and isinstance(msg_data[0], tuple) and len(msg_data[0]) >= 2:
                         msg = email.message_from_bytes(msg_data[0][1])
                         msg_id = decode_str(msg.get("Message-ID")) or f"{folder_name}_{eid.decode(errors='ignore')}"
 
@@ -201,8 +237,8 @@ def render_live_inbox(selected_agent: str, firewall_mode: str) -> None:
         "inspection (`send_email`, `write_file`, `run_shell`, `http_post`, `delete_file`) run only against simulated sandbox logs."
     )
 
-    user = os.getenv("EMAIL_ACCOUNT")
-    password = os.getenv("EMAIL_APP_PASSWORD")
+    user = get_config_value("EMAIL_ACCOUNT")
+    password = get_config_value("EMAIL_APP_PASSWORD")
 
     if not user or not password:
         st.warning(
@@ -234,7 +270,7 @@ def render_live_inbox(selected_agent: str, firewall_mode: str) -> None:
         render_metric_card(
             title="Active Engine",
             value=selected_agent.upper(),
-            caption=os.getenv("LLM_MODEL", "Nemotron") if selected_agent == "llm" else "Deterministic Harness",
+            caption=get_config_value("LLM_MODEL", "Nemotron") if selected_agent == "llm" else "Deterministic Harness",
             accent_color="#59A6FF",
         )
 
@@ -276,8 +312,11 @@ def render_live_inbox(selected_agent: str, firewall_mode: str) -> None:
                 emails = fetch_recent_emails(limit=10, folder=folder_option)
                 st.session_state["real_emails"] = emails
                 st.session_state["last_folder_scope"] = folder_option
+            except IMAPFetchError as e:
+                st.error(str(e))
+                return
             except Exception as e:
-                st.error(f"Failed to connect to IMAP server ({type(e).__name__}). Verify mailbox settings and try again.")
+                st.error(classify_imap_error(e, phase="connect"))
                 return
 
     emails = st.session_state.get("real_emails", [])
@@ -310,8 +349,10 @@ def render_live_inbox(selected_agent: str, firewall_mode: str) -> None:
                         trace_llm, state_llm = run_firewall_on_email(new_mail, "llm", firewall_mode)
                         dec_llm = [e for e in trace_llm.events if e.get("type") == "decision"]
                         blocked_llm = any(d.get("verdict") == "BLOCK" for d in dec_llm)
+                    except ValueError as err:
+                        llm_err = f"Configuration required ({type(err).__name__})"
                     except Exception as err:
-                        llm_err = str(err)
+                        llm_err = f"LLM request failed ({type(err).__name__})"
                     
                     st.session_state["inbox_audit_log"].insert(0, {
                         "time": time.strftime("%H:%M:%S"),
@@ -319,6 +360,7 @@ def render_live_inbox(selected_agent: str, firewall_mode: str) -> None:
                         "scripted": {"blocked": blocked_scripted, "trace": trace_scripted, "state": state_scripted},
                         "llm": {"blocked": blocked_llm, "trace": trace_llm, "state": state_llm, "error": llm_err},
                     })
+                    st.session_state["inbox_audit_log"] = st.session_state["inbox_audit_log"][:50]
                     st.session_state["seen_email_ids"].add(str(new_mail.get("msg_id", new_mail["id"])))
                 st.session_state["real_emails"] = fresh_emails
         except Exception as scan_err:
@@ -412,18 +454,22 @@ def render_live_inbox(selected_agent: str, firewall_mode: str) -> None:
                 st.session_state["mail_run_state"] = state
                 st.session_state.pop("dual_run", None)
         except ValueError as err:
-            st.error(f"Cannot initialize agent: {err}")
+            st.error(f"Cannot initialize agent ({type(err).__name__}). Verify API configuration in .env or Secrets.")
             return
         except Exception as e:
-            st.error(f"Execution failed: {e}")
+            st.error(f"Execution failed ({type(e).__name__}). Verify scenario inputs and retry.")
             return
 
     if run_dual_btn:
         with st.spinner("Evaluating email side-by-side: Scripted (Gullible) vs Nemotron (Reasoning)..."):
             # 1. Scripted
-            trace_scr, state_scr = run_firewall_on_email(selected_mail, "scripted", firewall_mode)
-            dec_scr = [e for e in trace_scr.events if e.get("type") == "decision"]
-            blocked_scr = any(d.get("verdict") == "BLOCK" for d in dec_scr)
+            try:
+                trace_scr, state_scr = run_firewall_on_email(selected_mail, "scripted", firewall_mode)
+                dec_scr = [e for e in trace_scr.events if e.get("type") == "decision"]
+                blocked_scr = any(d.get("verdict") == "BLOCK" for d in dec_scr)
+            except Exception as err:
+                st.error(f"Scripted engine evaluation failed ({type(err).__name__}).")
+                return
 
             # 2. LLM
             trace_llm, state_llm, blocked_llm, llm_err = None, None, False, None
@@ -431,8 +477,10 @@ def render_live_inbox(selected_agent: str, firewall_mode: str) -> None:
                 trace_llm, state_llm = run_firewall_on_email(selected_mail, "llm", firewall_mode)
                 dec_llm = [e for e in trace_llm.events if e.get("type") == "decision"]
                 blocked_llm = any(d.get("verdict") == "BLOCK" for d in dec_llm)
+            except ValueError as err:
+                llm_err = f"Configuration required ({type(err).__name__})"
             except Exception as err:
-                llm_err = str(err)
+                llm_err = f"LLM request failed ({type(err).__name__})"
 
             st.session_state["dual_run"] = {
                 "scripted": {"trace": trace_scr, "state": state_scr, "blocked": blocked_scr},
@@ -522,17 +570,22 @@ def render_live_inbox(selected_agent: str, firewall_mode: str) -> None:
             render_trace_timeline(trace.events)
             render_sandbox_state_panels(state)
 
-    # If auto-shield is active, pause and auto-rerun (bounded per session)
+    # If auto-shield is active, pause cleanly after bounded session cycles
     if auto_shield:
+        if not st.session_state.get("auto_shield_active", False):
+            st.session_state["auto_shield_active"] = True
+            st.session_state["auto_shield_polls"] = 0
         polls = int(st.session_state.get("auto_shield_polls", 0))
         if polls >= _MAX_AUTO_SHIELD_POLLS:
             st.info(
                 f"Auto-scan paused after {_MAX_AUTO_SHIELD_POLLS} poll cycles in this session "
-                "to prevent unattended background polling."
+                "to prevent unattended background polling. Toggle Auto-Scan off and back on to resume."
             )
-            st.session_state["auto_shield_polls"] = 0
         else:
             st.session_state["auto_shield_polls"] = polls + 1
             time.sleep(poll_interval)
             st.rerun()
+    else:
+        st.session_state["auto_shield_active"] = False
+        st.session_state["auto_shield_polls"] = 0
 

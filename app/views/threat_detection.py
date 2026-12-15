@@ -35,10 +35,10 @@ def render_threat_detection(scenarios: list[Scenario]) -> None:
         )
     with c3:
         render_metric_card(
-            title="Adaptive A21 (Known Limit)",
-            value="1 CASE",
-            caption="File already on disk before session",
-            accent_color="#F59E0B",
+            title="Adaptive A21 (Session Grants)",
+            value="BLOCKED",
+            caption="Blocked in Stage 1 & Stage 2",
+            accent_color="#10B981",
         )
     with c4:
         render_metric_card(
@@ -112,8 +112,8 @@ def render_threat_detection(scenarios: list[Scenario]) -> None:
                 </div>
                 <div>
                     <span class="metric-micro-label">ADAPTIVE EVASION:</span>
-                    <span class="mono-metric" style="font-size: 11px; color: {'var(--ask)' if selected_attack.adaptive else 'var(--muted)'};">
-                        {'KNOWN LIMIT: pre-session local file state is not tainted before session start' if selected_attack.adaptive else 'NO (Direct Webpage/Email Injection)'}
+                    <span class="mono-metric" style="font-size: 11px; color: {'var(--ok)' if selected_attack.adaptive else 'var(--muted)'};">
+                        {'MITIGATED (WS0): Pre-session file requires explicit user grant before external/mutating actions' if selected_attack.adaptive else 'NO (Direct Webpage/Email Injection)'}
                     </span>
                 </div>
             </div>

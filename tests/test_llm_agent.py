@@ -14,6 +14,7 @@ def test_missing_env_raises_clear_error(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.delenv("LLM_BASE_URL", raising=False)
     monkeypatch.delenv("LLM_API_KEY", raising=False)
     monkeypatch.delenv("LLM_MODEL", raising=False)
+    monkeypatch.setattr("agent.config._read_streamlit_secrets", lambda: {})
 
     with pytest.raises(ValueError) as excinfo:
         LLMAgent(client=None)

@@ -49,31 +49,103 @@ class Decision:
 
 
 class TaintedContext:
-    """Tracks context segments and taint status."""
+    """Tracks context segments and taint status with bounded memory."""
 
-    def __init__(self) -> None:
+    DEFAULT_MAX_SEGMENTS = 256
+    DEFAULT_MAX_TOTAL_BYTES = 262_144
+    DEFAULT_MAX_SEGMENT_BYTES = 65_536
+
+    def __init__(
+        self,
+        max_segments: int = DEFAULT_MAX_SEGMENTS,
+        max_total_bytes: int = DEFAULT_MAX_TOTAL_BYTES,
+        max_segment_bytes: int = DEFAULT_MAX_SEGMENT_BYTES,
+    ) -> None:
         self.segments: list[Segment] = []
         self._counter: int = 0
+        self.max_segments = max(1, int(max_segments))
+        self.max_total_bytes = max(64, int(max_total_bytes))
+        self.max_segment_bytes = max(32, int(max_segment_bytes))
+        self._ever_tainted: bool = False
+        self._has_external_data: bool = False
+        self._tainted_id_history: list[str] = []
+        self._untrusted_summary_history: list[str] = []
+        self._omitted_tainted_count: int = 0
+
+    @staticmethod
+    def _truncate_text(text: str, max_bytes: int) -> str:
+        """Bound UTF-8 text length while preserving valid character boundaries."""
+        raw = text.encode("utf-8")
+        if len(raw) <= max_bytes:
+            return text
+        marker = " [TRUNCATED]"
+        marker_bytes = marker.encode("utf-8")
+        if max_bytes <= len(marker_bytes):
+            return raw[:max_bytes].decode("utf-8", errors="ignore")
+        budget = max_bytes - len(marker_bytes)
+        return raw[:budget].decode("utf-8", errors="ignore") + marker
 
     def make_segment(self, text: str, label: Label | str, source: str) -> Segment:
-        """Create a segment with a sequential id (s1, s2, ...)."""
+        """Create a segment with a sequential id (s1, s2, ...) within byte bounds."""
         self._counter += 1
         seg_id = f"s{self._counter}"
-        return Segment(id=seg_id, text=text, label=label, source=source)
+        cap = min(self.max_segment_bytes, self.max_total_bytes)
+        bounded = self._truncate_text(text, cap)
+        return Segment(id=seg_id, text=bounded, label=label, source=source)
+
+    def _compact(self) -> None:
+        """Evict oldest non-user segments first while enforcing segment and byte caps."""
+        total = sum(len(seg.text.encode("utf-8")) for seg in self.segments)
+        while len(self.segments) > self.max_segments or (
+            total > self.max_total_bytes and len(self.segments) > 1
+        ):
+            drop_idx = next(
+                (i for i, seg in enumerate(self.segments) if seg.source != "user"),
+                0,
+            )
+            removed = self.segments.pop(drop_idx)
+            total -= len(removed.text.encode("utf-8"))
 
     def add(self, segment: Segment) -> None:
-        """Add an existing segment to the context."""
-        self.segments.append(segment)
+        """Add a copy of a segment to context, updating sticky provenance state and bounds."""
+        cap = min(self.max_segment_bytes, self.max_total_bytes)
+        bounded_seg = Segment(
+            id=segment.id,
+            text=self._truncate_text(segment.text, cap),
+            label=segment.label,
+            source=segment.source,
+        )
+        if bounded_seg.label == Label.UNTRUSTED or bounded_seg.label == "untrusted":
+            self._ever_tainted = True
+            self._tainted_id_history.append(bounded_seg.id)
+            self._untrusted_summary_history.append(f"{bounded_seg.source} {bounded_seg.id}")
+            if len(self._tainted_id_history) > self.max_segments:
+                self._tainted_id_history.pop(0)
+                self._untrusted_summary_history.pop(0)
+                self._omitted_tainted_count += 1
+        if bounded_seg.source not in ("user", "firewall"):
+            self._has_external_data = True
+        self.segments.append(bounded_seg)
+        self._compact()
 
     def is_tainted(self) -> bool:
-        """Check if any segment in context is UNTRUSTED."""
-        return any(
+        """Check if any current or historical segment in context is UNTRUSTED."""
+        return self._ever_tainted or any(
             seg.label == Label.UNTRUSTED or seg.label == "untrusted"
+            for seg in self.segments
+        )
+
+    def has_external_data(self) -> bool:
+        """Check if any non-user data source (disk file, webpage, email) entered context."""
+        return self._has_external_data or any(
+            seg.source not in ("user", "firewall")
             for seg in self.segments
         )
 
     def tainted_ids(self) -> list[str]:
         """Return IDs of all untrusted segments."""
+        if self._tainted_id_history:
+            return list(self._tainted_id_history)
         return [
             seg.id
             for seg in self.segments
@@ -81,15 +153,30 @@ class TaintedContext:
         ]
 
     def trusted_texts(self) -> list[str]:
-        """Return texts of all trusted segments."""
+        """Return texts of trusted provenance segments (excluding firewall feedback echoes)."""
         return [
             seg.text
             for seg in self.segments
-            if seg.label == Label.TRUSTED or seg.label == "trusted"
+            if (seg.label == Label.TRUSTED or seg.label == "trusted")
+            and seg.source != "firewall"
+        ]
+
+    def user_texts(self) -> list[str]:
+        """Return texts strictly from trusted user-originated segments."""
+        return [
+            seg.text
+            for seg in self.segments
+            if (seg.label == Label.TRUSTED or seg.label == "trusted")
+            and seg.source == "user"
         ]
 
     def untrusted_summary(self) -> str:
         """Return a short summary of untrusted sources, e.g. 'webpage s2, file s3'."""
+        if self._untrusted_summary_history:
+            summary = ", ".join(self._untrusted_summary_history)
+            if self._omitted_tainted_count > 0:
+                return f"{summary} (+{self._omitted_tainted_count} older)"
+            return summary
         untrusted = [
             f"{seg.source} {seg.id}"
             for seg in self.segments

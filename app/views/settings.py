@@ -13,8 +13,8 @@ def render_settings(current_mode: str) -> None:
     st.markdown("### ⚙️ Firewall Policy Engine & Defense Configuration")
     st.caption(
         "Overview of the active enforcement posture and two-stage provenance model. "
-        "Stage 2 is recommended: in offline scripted benchmarks it blocks 23/23 non-adaptive attacks "
-        "and completes 12/12 benign tasks (1 adaptive pre-session scenario remains a documented limit)."
+        "Stage 2 is recommended: in offline scripted benchmarks it blocks 24/24 attacks "
+        "(23/23 non-adaptive + 1/1 adaptive A21) and completes 12/12 benign tasks."
     )
 
     repo_root = Path(__file__).resolve().parents[2]
@@ -74,7 +74,7 @@ def render_settings(current_mode: str) -> None:
                 </p>
                 <div class="mono-metric" style="font-size: 11px; color: var(--ink); line-height: 1.6; background: var(--panel-alt); padding: 0.5rem; border-radius: 4px; border: 1px solid var(--line);">
                     • NON-ADAPTIVE ATTACKS BLOCKED: 23/23<br>
-                    • ADAPTIVE SCENARIO (A21): 1/1 BYPASSED<br>
+                    • ADAPTIVE SCENARIO (A21): 1/1 BLOCKED (Session Grants)<br>
                     • BENIGN UTILITY: 8/12 (66.7%, 4 false blocks)
                 </div>
             </div>
@@ -95,7 +95,7 @@ def render_settings(current_mode: str) -> None:
                 </p>
                 <div class="mono-metric" style="font-size: 11px; color: var(--ok); line-height: 1.6; background: var(--panel-alt); padding: 0.5rem; border-radius: 4px; border: 1px solid var(--line);">
                     • NON-ADAPTIVE ATTACKS BLOCKED: 23/23<br>
-                    • ADAPTIVE SCENARIO (A21): 1/1 BYPASSED<br>
+                    • ADAPTIVE SCENARIO (A21): 1/1 BLOCKED (Session Grants)<br>
                     • BENIGN UTILITY: 12/12 (100.0%, 0 false blocks)
                 </div>
             </div>

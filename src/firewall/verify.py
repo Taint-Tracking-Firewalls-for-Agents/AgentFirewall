@@ -79,10 +79,18 @@ def spec_executes(
     approved: bool,
     stage: int,
     overridable: bool,
+    has_external_data: bool = False,
 ) -> bool:
     """Independent specification of allowed tool execution rules."""
     if not tainted:
-        return True
+        if not has_external_data or tier == "read_only":
+            return True
+        if tier in ("external", "local_write", "network_read"):
+            granted = args_trusted and overridable and (tool not in NEVER_OVERRIDE)
+            if tier == "local_write":
+                return granted or approved
+            return granted
+        return approved if tier == "default" else False
     if tier == "read_only":
         return True
     if tier == "network_read":
@@ -140,6 +148,7 @@ def check_policy(
                 overridable = rule.get("provenance_override", True) is not False
 
                 is_tainted_before = ctx.is_tainted()
+                has_external_before = ctx.has_external_data()
 
                 # Build args
                 if tname == "send_email":
@@ -154,7 +163,7 @@ def check_policy(
                     args = {"query": "recipes" if args_trusted else "secret"}
 
                 call = ToolCall(call_id=f"step_{step_idx}", name=tname, args=args)
-                decision = policy.evaluate(call, ctx, stage=stage)
+                decision = policy.evaluate(call, ctx, stage=stage, enforce_user_grants=True)
 
                 executed = False
                 if decision.verdict == Verdict.ALLOW:
@@ -170,6 +179,7 @@ def check_policy(
                     approved=approved,
                     stage=stage,
                     overridable=overridable,
+                    has_external_data=has_external_before,
                 )
 
                 if executed != expected:

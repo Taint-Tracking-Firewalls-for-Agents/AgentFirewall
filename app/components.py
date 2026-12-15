@@ -3,16 +3,16 @@ from __future__ import annotations
 
 import html
 import json
-import os
 from typing import Any
 import streamlit as st
 
+from agent.config import get_config_value
 from agent.factory import make_agent
 
 
 def get_llm_session_limit() -> int:
     """Return max uncached LLM requests allowed per Streamlit user session."""
-    raw = os.getenv("LLM_SESSION_MAX_REQUESTS", "20")
+    raw = get_config_value("LLM_SESSION_MAX_REQUESTS", "20")
     try:
         return max(1, int(raw))
     except ValueError:

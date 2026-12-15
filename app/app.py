@@ -1,7 +1,6 @@
 """Agent Firewall interactive Streamlit platform (Industrial Drafting-Table Aesthetic)."""
 from __future__ import annotations
 
-import os
 from pathlib import Path
 import sys
 
@@ -23,6 +22,7 @@ load_dotenv()
 
 import streamlit as st
 
+from agent.config import get_config_value
 from agent.scenarios import Scenario, load_scenarios
 from app.styles import apply_theme
 from app.views.agent_monitoring import render_agent_monitoring
@@ -118,22 +118,10 @@ def main() -> None:
     # Ensure environment variables from repo root .env are loaded
     load_dotenv(_repo_root / ".env", override=True)
 
-    # If running on Streamlit Community Cloud, load from st.secrets
-    try:
-        if hasattr(st, "secrets"):
-            for k in ["LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL", "EMAIL_ACCOUNT", "EMAIL_APP_PASSWORD"]:
-                if k in st.secrets and not os.getenv(k):
-                    os.environ[k] = str(st.secrets[k])
-    except Exception:
-        pass
-
-    if not os.getenv("LLM_BASE_URL"):
-        os.environ["LLM_BASE_URL"] = "https://openrouter.ai/api/v1"
-    if not os.getenv("LLM_MODEL"):
-        os.environ["LLM_MODEL"] = "nvidia/nemotron-3.5-super-vl:free"
-
-    # Agent Engine Selection: show both if LLM key configured, otherwise scripted with quick setup hint
-    llm_ready = bool(os.getenv("LLM_API_KEY"))
+    # Resolve runtime settings cleanly without copying Streamlit secrets into os.environ
+    llm_base_url = get_config_value("LLM_BASE_URL", "https://openrouter.ai/api/v1")
+    llm_model = get_config_value("LLM_MODEL", "nvidia/nemotron-3.5-super-vl:free")
+    llm_ready = bool(get_config_value("LLM_API_KEY") and llm_base_url and llm_model)
     agent_options = ["scripted", "llm"] if llm_ready else ["scripted"]
 
     selected_agent = st.sidebar.selectbox(

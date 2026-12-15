@@ -1,11 +1,11 @@
 """Agent Monitoring view for Agent Firewall (Obsidian DX Aesthetic)."""
 from __future__ import annotations
 
-import os
 from pathlib import Path
 import streamlit as st
 import yaml
 
+from agent.config import get_config_value
 from app.components import render_metric_card, render_themed_table
 
 
@@ -21,7 +21,9 @@ def render_agent_monitoring(selected_agent: str, firewall_mode: str) -> None:
 
     # 1. Architecture Indicators
     c1, c2, c3 = st.columns(3)
-    llm_configured = bool(os.getenv("LLM_BASE_URL") and os.getenv("LLM_API_KEY") and os.getenv("LLM_MODEL"))
+    llm_base_url = get_config_value("LLM_BASE_URL", "https://openrouter.ai/api/v1")
+    llm_model = get_config_value("LLM_MODEL", "nvidia/nemotron-3.5-super-vl:free")
+    llm_configured = bool(llm_base_url and get_config_value("LLM_API_KEY") and llm_model)
     engine_caption = "Live OpenAI-Compatible Model" if selected_agent == "llm" else "Deterministic Scripted Harness"
 
     with c1:
@@ -35,7 +37,7 @@ def render_agent_monitoring(selected_agent: str, firewall_mode: str) -> None:
         render_metric_card(
             title="External LLM Link",
             value="ACTIVE" if llm_configured else "UNCONFIGURED",
-            caption=os.getenv("LLM_MODEL", "Configured Model") if llm_configured else "Offline scripted mode ready",
+            caption=llm_model if llm_configured else "Offline scripted mode ready",
             accent_color="#10B981" if llm_configured else "#64748B",
         )
     with c3:
@@ -85,7 +87,7 @@ def render_agent_monitoring(selected_agent: str, firewall_mode: str) -> None:
                 </p>
                 <div class="mono-metric" style="font-size: 11px; color: var(--ink); line-height: 1.6;">
                     • STATUS: {'API key configured (active)' if llm_configured else 'Optional — requires LLM_API_KEY'}<br>
-                    • MODEL: <code>{os.getenv('LLM_MODEL', 'Not configured')}</code><br>
+                    • MODEL: <code>{llm_model if llm_configured else 'Not configured'}</code><br>
                     • EXECUTION: Protected inside local Sandbox
                 </div>
             </div>
