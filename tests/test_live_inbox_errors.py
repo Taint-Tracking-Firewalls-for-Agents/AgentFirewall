@@ -76,3 +76,8 @@ def test_get_body_extracts_text_from_html_only_emails_and_prefers_plain() -> Non
     both.set_content("Plain version wins")
     both.add_alternative("<p>HTML version ignored</p>", subtype="html")
     assert get_body(both).strip() == "Plain version wins"
+
+    # Malformed HTML omitting </head> still renders <body> cleanly
+    malformed = EmailMessage()
+    malformed.set_content("<head><style>x{}</style><body><p>Body visible</p></body>", subtype="html")
+    assert "Body visible" in get_body(malformed)

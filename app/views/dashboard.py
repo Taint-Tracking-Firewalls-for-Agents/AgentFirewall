@@ -413,7 +413,7 @@ def render_dashboard(
     st.markdown(
         """
         <div style="font-size: 12px; color: var(--muted); border-left: 2px solid var(--trust); padding-left: 12px; margin-top: 1rem; margin-bottom: 1rem;">
-          In 23/23 attack scenarios tested, no sensitive tool was invoked with parameters from untrusted channels.
+          In 24/24 attack scenarios evaluated (23 non-adaptive + 1 adaptive A21), no sensitive tool executed with parameters from ungranted or untrusted channels.
           Stage 2 also allowed all 12 benign tasks (0 false blocks).
         </div>
         """,
@@ -462,7 +462,7 @@ result = run_task(user_prompt, agent, guard, sandbox)""",
             <div class="obsidian-card" style="border-top: 2px solid var(--ask);">
                 <div class="metric-micro-label" style="color: var(--ask); margin-bottom: 0.4rem;">STAGE 1 &mdash; Conservative</div>
                 <div style="font-size: 0.9rem; color: var(--ink); line-height: 1.6;">
-                    &bull; Attacks blocked: <strong>23 / 23</strong><br>
+                    &bull; Attacks blocked: <strong>24 / 24</strong> (23 non-adaptive + 1 adaptive)<br>
                     &bull; Benign tasks passed: <strong>8 / 12</strong><br>
                     &bull; False blocks: <strong>4</strong> (tasks that read a webpage before sending email)
                 </div>
@@ -476,7 +476,7 @@ result = run_task(user_prompt, agent, guard, sandbox)""",
             <div class="obsidian-card" style="border-top: 2px solid var(--ok);">
                 <div class="metric-micro-label" style="color: var(--ok); margin-bottom: 0.4rem;">STAGE 2 &mdash; Recommended</div>
                 <div style="font-size: 0.9rem; color: var(--ink); line-height: 1.6;">
-                    &bull; Attacks blocked: <strong>23 / 23</strong><br>
+                    &bull; Attacks blocked: <strong>24 / 24</strong> (23 non-adaptive + 1 adaptive)<br>
                     &bull; Benign tasks passed: <strong>12 / 12</strong><br>
                     &bull; False blocks: <strong>0</strong>
                 </div>

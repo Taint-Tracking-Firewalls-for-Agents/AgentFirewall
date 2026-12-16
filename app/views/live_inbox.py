@@ -59,24 +59,33 @@ class _HTMLTextExtractor(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self._chunks: list[str] = []
-        self._skip_depth = 0
+        self._skip_stack: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         t = tag.lower()
+        if t == "body":
+            self._skip_stack.clear()
+            return
         if t in self._SKIP_TAGS:
-            self._skip_depth += 1
-        elif t == "br" and self._skip_depth == 0:
+            self._skip_stack.append(t)
+        elif t == "br" and not self._skip_stack:
+            self._chunks.append("\n")
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag.lower() == "br" and not self._skip_stack:
             self._chunks.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
         t = tag.lower()
-        if t in self._SKIP_TAGS and self._skip_depth > 0:
-            self._skip_depth -= 1
-        elif t in self._BLOCK_TAGS and self._skip_depth == 0:
+        if t in self._SKIP_TAGS and self._skip_stack:
+            if t in self._skip_stack:
+                idx = len(self._skip_stack) - 1 - self._skip_stack[::-1].index(t)
+                del self._skip_stack[idx:]
+        elif t in self._BLOCK_TAGS and not self._skip_stack:
             self._chunks.append("\n")
 
     def handle_data(self, data: str) -> None:
-        if self._skip_depth == 0:
+        if not self._skip_stack:
             self._chunks.append(data)
 
     def text(self) -> str:
