@@ -261,7 +261,9 @@ def run_firewall_on_email(selected_mail: dict[str, Any], selected_agent: str, fi
     """Execute the agent on a specific email under Agent Firewall protection."""
     repo_root = Path(__file__).resolve().parents[2]
     policy_path = repo_root / "policies" / "default.yaml"
-    guard = Guard(policy=Policy.from_yaml(policy_path), stage=2 if firewall_mode == "stage2" else (1 if firewall_mode == "stage1" else 0))
+    enabled = firewall_mode != "off"
+    stage = 2 if firewall_mode == "stage2" else 1
+    guard = Guard(policy=Policy.from_yaml(policy_path), enabled=enabled, stage=stage)
 
     agent = make_guarded_agent(selected_agent)
 

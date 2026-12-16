@@ -159,7 +159,7 @@ To evaluate argument provenance handling beyond standard scenarios, `benchmarks/
 ### 3. Bounded Policy Verification & Unit Tests
 
 - **Bounded Simulator Verification (`benchmarks/verify_policy.py`):** Performs static policy linting alongside exhaustive sequence checks over the simulator model up to step horizon $k = 2$ (**2,048 sequences / 4,096 transitions** across Stages 1 and 2) with **0 specification violations**. This verifies internal consistency of the policy specification within bounded depth $k = 2$; it is not a full-program proof of the Python runtime.
-- **Automated Test Suite (`tests/`):** **72 tests collected, 72 passed, 0 failed** (including concurrency isolation, A21 session-grant variants, audit log redaction/HMAC chaining, bounded context caps, mocked LLM behavior, safe IMAP/HTML email parsing, and Streamlit `AppTest` UI checks).
+- **Automated Test Suite (`tests/`):** **73 tests collected, 73 passed, 0 failed** (including concurrency isolation, A21 session-grant variants, audit log redaction/HMAC chaining, bounded context caps, mocked LLM behavior, safe IMAP/HTML email parsing, and Streamlit `AppTest` UI checks).
 
 ---
 
