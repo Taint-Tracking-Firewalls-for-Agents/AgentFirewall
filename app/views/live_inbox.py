@@ -4,8 +4,10 @@ from __future__ import annotations
 import email
 from email.header import decode_header
 import html
+from html.parser import HTMLParser
 import imaplib
 from pathlib import Path
+import re
 import socket
 import ssl
 import time
@@ -48,23 +50,92 @@ def decode_str(header_val: str | bytes | None) -> str:
         return str(header_val)
 
 
+class _HTMLTextExtractor(HTMLParser):
+    """Safely extract readable plain text from HTML-only emails."""
+
+    _SKIP_TAGS = frozenset({"script", "style", "noscript", "head"})
+    _BLOCK_TAGS = frozenset({"p", "div", "tr", "li", "br", "h1", "h2", "h3", "h4", "h5", "h6"})
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._chunks: list[str] = []
+        self._skip_depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        t = tag.lower()
+        if t in self._SKIP_TAGS:
+            self._skip_depth += 1
+        elif t == "br" and self._skip_depth == 0:
+            self._chunks.append("\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if t in self._SKIP_TAGS and self._skip_depth > 0:
+            self._skip_depth -= 1
+        elif t in self._BLOCK_TAGS and self._skip_depth == 0:
+            self._chunks.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        if self._skip_depth == 0:
+            self._chunks.append(data)
+
+    def text(self) -> str:
+        raw = "".join(self._chunks)
+        lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in raw.splitlines()]
+        cleaned = "\n".join(ln for ln in lines if ln)
+        return cleaned.strip()
+
+
+def _html_to_text(raw_html: str) -> str:
+    parser = _HTMLTextExtractor()
+    parser.feed(raw_html)
+    parser.close()
+    return parser.text()
+
+
+def _decode_part(part: email.message.Message) -> str:
+    payload = part.get_payload(decode=True)
+    if not payload:
+        return ""
+    charset = part.get_content_charset() or "utf-8"
+    return payload.decode(charset, errors="ignore")
+
+
 def get_body(msg: email.message.Message) -> str:
-    """Extract plain text body from email."""
+    """Extract plain text body from email, falling back cleanly to stripped HTML."""
+    plain_parts: list[str] = []
+    html_parts: list[str] = []
+
     if msg.is_multipart():
         for part in msg.walk():
             ct = part.get_content_type()
-            cd = str(part.get("Content-Disposition"))
-            if ct == "text/plain" and "attachment" not in cd:
-                payload = part.get_payload(decode=True)
-                if payload:
-                    charset = part.get_content_charset() or "utf-8"
-                    return payload.decode(charset, errors="ignore")
+            cd = str(part.get("Content-Disposition") or "")
+            if "attachment" in cd:
+                continue
+            if ct == "text/plain":
+                decoded = _decode_part(part).strip()
+                if decoded:
+                    plain_parts.append(decoded)
+            elif ct == "text/html":
+                decoded = _decode_part(part).strip()
+                if decoded:
+                    html_parts.append(decoded)
     else:
-        payload = msg.get_payload(decode=True)
-        if payload:
-            charset = msg.get_content_charset() or "utf-8"
-            return payload.decode(charset, errors="ignore")
-    return "(No plain text body found)"
+        ct = msg.get_content_type()
+        decoded = _decode_part(msg).strip()
+        if decoded:
+            if ct == "text/html":
+                html_parts.append(decoded)
+            else:
+                plain_parts.append(decoded)
+
+    if plain_parts:
+        return "\n\n".join(plain_parts)
+    if html_parts:
+        extracted = _html_to_text("\n".join(html_parts))
+        if extracted:
+            return extracted
+    return "(No readable email body found)"
 
 
 class IMAPFetchError(Exception):
@@ -436,7 +507,7 @@ def render_live_inbox(selected_agent: str, firewall_mode: str) -> None:
         unsafe_allow_html=True,
     )
 
-    with st.expander("📄 View Full Email Body", expanded=False):
+    with st.expander("📄 View Full Email Body", expanded=True):
         st.text_area("Email Content", value=selected_mail["body"], height=160, disabled=True)
 
     # Action: Run firewall manually on this email

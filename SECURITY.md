@@ -22,6 +22,6 @@ We welcome responsible security reports covering:
   - Minimal reproduction steps or test case showing the observed vs. expected behavior.
   - Impact assessment (within the simulated prototype scope vs. public demo host).
 
-## Disclosure & Governance
+## Disclosure & Coordination
 
-Both project maintainers (**Mohan Mallempudi** and **Vignesh Koustubha Dhar Appana**) hold equal joint ownership and review authority over security fixes and disclosures. Please allow reasonable time for coordinated triage before any public disclosure.
+Project maintainers (**Mohan Mallempudi** and **Vignesh Koustubha Dhar Appana**) coordinate security triage and fixes together. Please allow reasonable time for coordinated review before any public disclosure.

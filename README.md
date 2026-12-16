@@ -8,7 +8,7 @@
 [![Python](https://img.shields.io/badge/Python-3.11%2B-1B5FD6?style=flat-square)](https://www.python.org/)
 [![UI](https://img.shields.io/badge/Dashboard-Streamlit-FF4B4B?style=flat-square)](https://streamlit.io/)
 [![LLM Engine](https://img.shields.io/badge/LLM-NVIDIA%20Nemotron%20%2F%20OpenRouter-76B900?style=flat-square)](https://openrouter.ai/)
-[![License](https://img.shields.io/badge/License-All%20Rights%20Reserved-334155?style=flat-square)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-0B7A4B?style=flat-square)](LICENSE)
 
 > **Research Prototype Notice:** AgentFirewall is an early-stage security prototype designed for threat modeling, benchmarking, and interactive demonstration. Tool executions run inside a simulated local sandbox, and production isolation controls are outside the scope of the current codebase.
 
@@ -43,7 +43,7 @@
 - [Getting Started](#getting-started)
 - [Repository Structure](#repository-structure)
 - [Contributors](#contributors)
-- [Copyright and License](#copyright-and-license)
+- [License](#license)
 
 ---
 
@@ -159,7 +159,7 @@ To evaluate argument provenance handling beyond standard scenarios, `benchmarks/
 ### 3. Bounded Policy Verification & Unit Tests
 
 - **Bounded Simulator Verification (`benchmarks/verify_policy.py`):** Performs static policy linting alongside exhaustive sequence checks over the simulator model up to step horizon $k = 2$ (**2,048 sequences / 4,096 transitions** across Stages 1 and 2) with **0 specification violations**. This verifies internal consistency of the policy specification within bounded depth $k = 2$; it is not a full-program proof of the Python runtime.
-- **Automated Test Suite (`tests/`):** **71 tests collected, 71 passed, 0 failed** (including concurrency isolation, A21 session-grant variants, audit log redaction/HMAC chaining, bounded context caps, mocked LLM behavior, safe IMAP diagnostics, and Streamlit `AppTest` UI checks).
+- **Automated Test Suite (`tests/`):** **72 tests collected, 72 passed, 0 failed** (including concurrency isolation, A21 session-grant variants, audit log redaction/HMAC chaining, bounded context caps, mocked LLM behavior, safe IMAP/HTML email parsing, and Streamlit `AppTest` UI checks).
 
 ---
 
@@ -272,7 +272,7 @@ AgentFirewall/
 ├── run_demo.py            # Quick CLI demonstration (firewall off vs. on)
 ├── live_email_listener.py # Standalone IMAP polling prototype using Sandbox execution
 ├── .env.example           # Placeholder environment configuration template
-├── LICENSE                # Copyright and All Rights Reserved notice
+├── LICENSE                # MIT License
 └── requirements.txt       # Python dependencies
 ```
 
@@ -287,14 +287,10 @@ AgentFirewall is jointly developed and maintained by:
 
 ---
 
-## Copyright and License
+## License
 
-`Copyright (c) 2026 Mohan Mallempudi and Vignesh Koustubha Dhar Appana. All Rights Reserved.`
+AgentFirewall is licensed under the **MIT License**.
 
-- **Maintainers & Ownership:** AgentFirewall is maintained by **Mohan Mallempudi** and **Vignesh Koustubha Dhar Appana**, who hold equal ownership of the project.
-- **All Rights Reserved:** Original AgentFirewall expression—including original source code, documentation, diagrams, and visual designs—is protected by applicable copyright laws under an **All Rights Reserved** model.
-- **Restrictions:** Except for permissions expressly provided under GitHub's Terms of Service for public repositories, no additional permission or license is granted for unauthorized copying, modification, reproduction, redistribution, sublicensing, publication, or commercial exploitation.
-- **Third-Party Dependencies:** Third-party components and dependencies remain subject to their respective licenses and terms.
-- **Permission Requests:** Any requests for rights or permissions beyond the terms above require prior written approval from **both** copyright holders.
+`Copyright (c) 2026 Mohan Mallempudi and Vignesh Koustubha Dhar Appana`
 
-See the root [LICENSE](LICENSE) file for the complete copyright and licensing notice.
+See [LICENSE](LICENSE) for full license terms. Third-party components and dependencies remain subject to their respective licenses.
