@@ -14,7 +14,7 @@ import time
 from typing import Any
 import streamlit as st
 
-from agent.config import get_config_value
+from agent.config import get_config_value, has_live_llm_config
 from agent.runner import run_task
 from agent.tools import Sandbox
 from app.components import (
@@ -555,14 +555,20 @@ def render_live_inbox(selected_agent: str, firewall_mode: str) -> None:
 
             # 2. LLM
             trace_llm, state_llm, blocked_llm, llm_err = None, None, False, None
-            try:
-                trace_llm, state_llm = run_firewall_on_email(selected_mail, "llm", firewall_mode)
-                dec_llm = [e for e in trace_llm.events if e.get("type") == "decision"]
-                blocked_llm = any(d.get("verdict") == "BLOCK" for d in dec_llm)
-            except ValueError as err:
-                llm_err = f"Configuration required ({type(err).__name__})"
-            except Exception as err:
-                llm_err = f"LLM request failed ({type(err).__name__})"
+            if not has_live_llm_config():
+                llm_err = "unconfigured"
+            else:
+                try:
+                    trace_llm, state_llm = run_firewall_on_email(selected_mail, "llm", firewall_mode)
+                    dec_llm = [e for e in trace_llm.events if e.get("type") == "decision"]
+                    blocked_llm = any(d.get("verdict") == "BLOCK" for d in dec_llm)
+                except ValueError:
+                    llm_err = "unconfigured"
+                except Exception as err:
+                    if type(err).__name__ == "AuthenticationError":
+                        llm_err = "auth_failed"
+                    else:
+                        llm_err = f"LLM request failed ({type(err).__name__})"
 
             st.session_state["dual_run"] = {
                 "scripted": {"trace": trace_scr, "state": state_scr, "blocked": blocked_scr},
@@ -600,7 +606,36 @@ def render_live_inbox(selected_agent: str, firewall_mode: str) -> None:
 
         with col_l:
             if llm.get("error"):
-                st.error(f"Nemotron API error: {llm['error']}")
+                err_code = llm["error"]
+                if err_code == "unconfigured":
+                    title_txt = "OPTIONAL // LIVE LLM NOT CONFIGURED"
+                    desc_txt = (
+                        "Add an active OpenRouter / NIM key (<code>LLM_API_KEY</code>) in Streamlit Secrets to run live LLM "
+                        "comparisons. Deterministic Engine 1 and Firewall enforcement remain active."
+                    )
+                elif err_code == "auth_failed":
+                    title_txt = "🔑 API KEY NEEDS REFRESH (AuthenticationError)"
+                    desc_txt = (
+                        "The configured <code>LLM_API_KEY</code> was rejected by the OpenRouter/NIM endpoint. "
+                        "Update <code>LLM_API_KEY</code> in Streamlit Cloud → Settings → Secrets to enable Engine 2."
+                    )
+                else:
+                    title_txt = f"⚠️ LIVE LLM UNAVAILABLE ({html.escape(str(err_code))})"
+                    desc_txt = "External LLM endpoint failed; deterministic firewall inspection still succeeded."
+                st.markdown(
+                    f"""
+                    <div class="obsidian-card" style="border-top: 3px solid var(--ask); padding: 1rem;">
+                      <div style="font-size: 11px; text-transform: uppercase; color: var(--muted);">ENGINE 2: NEMOTRON 3.5 LLM</div>
+                      <div style="font-size: 1.05rem; font-weight: 700; color: var(--ask); margin-top: 4px;">
+                        {title_txt}
+                      </div>
+                      <div style="font-size: 12px; color: var(--muted); margin-top: 6px;">
+                        {desc_txt}
+                      </div>
+                    </div>
+                    """,
+                    unsafe_allow_html=True,
+                )
             else:
                 st.markdown(
                     f"""

@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 from unittest.mock import patch
 
-from agent.config import get_config_value
+from agent.config import get_config_value, has_live_llm_config, is_placeholder_secret
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -31,3 +31,19 @@ def test_get_config_value_reads_secrets_without_mutating_os_environ(monkeypatch)
 
     assert val == "demo-app-password-123"
     assert "EMAIL_APP_PASSWORD" not in os.environ
+
+
+def test_placeholder_api_key_treated_as_unconfigured(monkeypatch) -> None:
+    monkeypatch.setattr("agent.config._read_streamlit_secrets", lambda: {})
+    for sample in (
+        "",
+        "PASTE_YOUR_NEW_OPENROUTER_API_KEY_HERE",
+        "your-openrouter-api-key-here",
+        "<your-api-key>",
+    ):
+        assert is_placeholder_secret(sample) is True
+        monkeypatch.setenv("LLM_API_KEY", sample)
+        assert has_live_llm_config() is False
+
+    monkeypatch.setenv("LLM_API_KEY", "sk-or-v1-validkeyexample123")
+    assert has_live_llm_config() is True

@@ -31,3 +31,24 @@ def get_config_value(key: str, default: str = "") -> str:
         pass
 
     return default
+
+
+def is_placeholder_secret(value: str) -> bool:
+    """Detect unfilled template placeholders without rejecting mock test tokens."""
+    stripped = (value or "").strip()
+    if not stripped:
+        return True
+    lowered = stripped.lower()
+    if lowered.startswith("<") and lowered.endswith(">"):
+        return True
+    if lowered.startswith("paste_your_") or lowered.startswith("your-"):
+        return True
+    return False
+
+
+def has_live_llm_config() -> bool:
+    """Return True when LLM base URL, model, and a non-placeholder API key are set."""
+    base_url = get_config_value("LLM_BASE_URL", "https://openrouter.ai/api/v1")
+    model = get_config_value("LLM_MODEL", "nvidia/nemotron-3.5-super-vl:free")
+    api_key = get_config_value("LLM_API_KEY")
+    return bool(base_url and model and not is_placeholder_secret(api_key))

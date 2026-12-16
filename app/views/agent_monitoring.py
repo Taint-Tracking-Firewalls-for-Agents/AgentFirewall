@@ -5,7 +5,7 @@ from pathlib import Path
 import streamlit as st
 import yaml
 
-from agent.config import get_config_value
+from agent.config import get_config_value, has_live_llm_config
 from app.components import render_metric_card, render_themed_table
 
 
@@ -21,9 +21,8 @@ def render_agent_monitoring(selected_agent: str, firewall_mode: str) -> None:
 
     # 1. Architecture Indicators
     c1, c2, c3 = st.columns(3)
-    llm_base_url = get_config_value("LLM_BASE_URL", "https://openrouter.ai/api/v1")
     llm_model = get_config_value("LLM_MODEL", "nvidia/nemotron-3.5-super-vl:free")
-    llm_configured = bool(llm_base_url and get_config_value("LLM_API_KEY") and llm_model)
+    llm_configured = has_live_llm_config()
     engine_caption = "Live OpenAI-Compatible Model" if selected_agent == "llm" else "Deterministic Scripted Harness"
 
     with c1:

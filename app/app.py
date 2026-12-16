@@ -22,7 +22,7 @@ load_dotenv()
 
 import streamlit as st
 
-from agent.config import get_config_value
+from agent.config import get_config_value, has_live_llm_config
 from agent.scenarios import Scenario, load_scenarios
 from app.styles import apply_theme
 from app.views.agent_monitoring import render_agent_monitoring
@@ -119,9 +119,7 @@ def main() -> None:
     load_dotenv(_repo_root / ".env", override=True)
 
     # Resolve runtime settings cleanly without copying Streamlit secrets into os.environ
-    llm_base_url = get_config_value("LLM_BASE_URL", "https://openrouter.ai/api/v1")
-    llm_model = get_config_value("LLM_MODEL", "nvidia/nemotron-3.5-super-vl:free")
-    llm_ready = bool(get_config_value("LLM_API_KEY") and llm_base_url and llm_model)
+    llm_ready = has_live_llm_config()
     agent_options = ["scripted", "llm"] if llm_ready else ["scripted"]
 
     selected_agent = st.sidebar.selectbox(
