@@ -20,7 +20,13 @@ if "app" in sys.modules and not hasattr(sys.modules["app"], "__path__"):
 from dotenv import load_dotenv
 load_dotenv()
 
+import importlib
 import streamlit as st
+
+import agent.config as _agent_config
+
+if not hasattr(_agent_config, "has_live_llm_config"):
+    _agent_config = importlib.reload(_agent_config)
 
 from agent.config import get_config_value, has_live_llm_config
 from agent.scenarios import Scenario, load_scenarios
