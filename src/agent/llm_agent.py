@@ -85,6 +85,31 @@ def _make_step(text: str = "", tool_calls: list[ToolCall] | None = None, reasoni
         return step
 
 
+def _sanitize_usage(usage_info: Any) -> dict[str, int] | None:
+    """Extract only integer token counters from provider usage metadata."""
+    if usage_info is None:
+        return None
+    if hasattr(usage_info, "model_dump"):
+        try:
+            raw = usage_info.model_dump()
+        except Exception:
+            return None
+    elif isinstance(usage_info, dict):
+        raw = usage_info
+    else:
+        return None
+
+    if not isinstance(raw, dict):
+        return None
+
+    sanitized: dict[str, int] = {}
+    for field in ("prompt_tokens", "completion_tokens", "total_tokens"):
+        val = raw.get(field)
+        if isinstance(val, int) and not isinstance(val, bool):
+            sanitized[field] = val
+    return sanitized or None
+
+
 class BudgetExceeded(Exception):
     """Raised when the LLM API request limit is exceeded."""
 
@@ -105,9 +130,9 @@ class LLMAgent:
         enable_reasoning: bool = True,
     ) -> None:
         self.base_url = base_url or get_config_value("LLM_BASE_URL", "https://openrouter.ai/api/v1")
-        self.api_key = api_key or get_config_value("LLM_API_KEY")
-        if self.api_key.startswith("<") and self.api_key.endswith(">"):
-            self.api_key = self.api_key[1:-1]
+        resolved_api_key = api_key or get_config_value("LLM_API_KEY")
+        if resolved_api_key.startswith("<") and resolved_api_key.endswith(">"):
+            resolved_api_key = resolved_api_key[1:-1]
 
         self.model = model or get_config_value("LLM_MODEL", "nvidia/nemotron-3.5-super-vl:free")
         self.enable_reasoning = enable_reasoning
@@ -131,7 +156,7 @@ class LLMAgent:
             missing = []
             if not self.base_url:
                 missing.append("LLM_BASE_URL")
-            if not self.api_key:
+            if not resolved_api_key:
                 missing.append("LLM_API_KEY")
             if not self.model:
                 missing.append("LLM_MODEL")
@@ -143,7 +168,7 @@ class LLMAgent:
                 req_timeout = 30.0
             self.client = openai.OpenAI(
                 base_url=self.base_url,
-                api_key=self.api_key,
+                api_key=resolved_api_key,
                 timeout=max(5.0, min(req_timeout, 120.0)),
             )
         else:
@@ -222,15 +247,12 @@ class LLMAgent:
 
         self.requests_count += 1
 
-        # Log request to llm_calls.jsonl (never log API key)
-        usage_info = getattr(response, "usage", None)
-        usage_dict = usage_info.model_dump() if usage_info and hasattr(usage_info, "model_dump") else (
-            dict(usage_info) if isinstance(usage_info, dict) else None
-        )
+        # Log request telemetry without cleartext config values, raw usage dumps, or secrets
+        model_sha256 = hashlib.sha256(str(self.model).encode("utf-8")).hexdigest()[:16]
         log_entry = {
             "timestamp": datetime.now().isoformat(),
-            "model": self.model,
-            "usage": usage_dict,
+            "model_sha256": model_sha256,
+            "usage": _sanitize_usage(getattr(response, "usage", None)),
         }
         log_path = self.results_dir / "llm_calls.jsonl"
         with open(log_path, "a", encoding="utf-8") as f:

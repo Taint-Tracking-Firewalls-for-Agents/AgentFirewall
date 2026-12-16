@@ -148,3 +148,46 @@ def test_reasoning_details_captured_and_cached(tmp_path: Path) -> None:
     step_cached = agent.step(messages, [])
     assert step_cached.reasoning_details == sample_reasoning
     assert mock_client.chat.completions.create.call_count == 1
+
+
+def test_llm_call_telemetry_hashes_model_and_strips_sensitive_usage_fields(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LLM_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setenv("LLM_API_KEY", "sk-secret-test-key")
+    monkeypatch.setenv("LLM_MODEL", "sensitive-secret-model-id")
+
+    mock_client = MagicMock()
+    mock_choice = MagicMock()
+    mock_choice.message.content = "Telemetry check"
+    mock_choice.message.tool_calls = []
+    mock_client.chat.completions.create.return_value.choices = [mock_choice]
+    mock_client.chat.completions.create.return_value.usage = {
+        "prompt_tokens": 11,
+        "completion_tokens": 7,
+        "total_tokens": 18,
+        "secret_header": "Bearer super-secret-token",
+    }
+
+    agent = LLMAgent(
+        client=mock_client,
+        cache_dir=tmp_path / "cache",
+        results_dir=tmp_path / "res",
+    )
+    assert not hasattr(agent, "api_key")
+
+    agent.step([{"role": "user", "content": "ping"}], [])
+    log_path = tmp_path / "res" / "llm_calls.jsonl"
+    raw_log = log_path.read_text(encoding="utf-8")
+    assert "sk-secret-test-key" not in raw_log
+    assert "super-secret-token" not in raw_log
+    assert "sensitive-secret-model-id" not in raw_log
+
+    entry = json.loads(raw_log.strip().splitlines()[-1])
+    assert "model" not in entry
+    assert len(entry["model_sha256"]) == 16
+    assert entry["usage"] == {
+        "prompt_tokens": 11,
+        "completion_tokens": 7,
+        "total_tokens": 18,
+    }
