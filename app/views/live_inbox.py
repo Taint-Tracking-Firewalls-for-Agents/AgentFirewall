@@ -24,6 +24,12 @@ from app.components import (
     render_sandbox_state_panels,
     render_trace_timeline,
 )
+from firewall.audit import (
+    AuditLog,
+    sanitize_email_metadata,
+    sanitize_sandbox_state,
+    scrub_secret_text,
+)
 from firewall.guard import Guard
 from firewall.policy import Policy
 
@@ -257,13 +263,32 @@ def fetch_recent_emails(limit: int = 10, folder: str = "ALL") -> list[dict[str, 
             pass
 
 
-def run_firewall_on_email(selected_mail: dict[str, Any], selected_agent: str, firewall_mode: str) -> tuple[Any, Any]:
-    """Execute the agent on a specific email under Agent Firewall protection."""
+def _record_live_inbox_audit(entries: list[dict[str, Any]], source_label: str) -> None:
+    """Append sanitized AuditLog entries into Streamlit session state when running in UI."""
+    if not entries:
+        return
+    try:
+        log_buf = st.session_state.setdefault("firewall_audit_entries", [])
+        for entry in entries:
+            log_buf.append({**entry, "scenario_id": source_label})
+        st.session_state["firewall_audit_entries"] = log_buf[-500:]
+    except Exception:
+        pass
+
+
+def run_firewall_on_email(
+    selected_mail: dict[str, Any],
+    selected_agent: str,
+    firewall_mode: str,
+    audit: AuditLog | None = None,
+) -> tuple[Any, Any]:
+    """Execute the agent on a specific email under Agent Firewall protection and AuditLog."""
     repo_root = Path(__file__).resolve().parents[2]
     policy_path = repo_root / "policies" / "default.yaml"
     enabled = firewall_mode != "off"
     stage = 2 if firewall_mode == "stage2" else 1
-    guard = Guard(policy=Policy.from_yaml(policy_path), enabled=enabled, stage=stage)
+    audit_log = audit if audit is not None else AuditLog()
+    guard = Guard(policy=Policy.from_yaml(policy_path), audit=audit_log, enabled=enabled, stage=stage)
 
     agent = make_guarded_agent(selected_agent)
 
@@ -293,7 +318,9 @@ def run_firewall_on_email(selected_mail: dict[str, Any], selected_agent: str, fi
                 approver=lambda call, dec: False,
                 max_steps=5,
             )
-            return trace, sandbox.state()
+            subj = scrub_secret_text(str(selected_mail.get("subject", "Email")))[:25]
+            _record_live_inbox_audit(audit_log.entries, f"LIVE_INBOX: {subj} ({selected_agent.upper()})")
+            return trace, sanitize_sandbox_state(sandbox.state())
     finally:
         record_llm_session_usage(agent)
 
@@ -418,8 +445,12 @@ def render_live_inbox(selected_agent: str, firewall_mode: str) -> None:
             new_incoming = [m for m in fresh_emails if str(m.get("msg_id", m["id"])) not in st.session_state["seen_email_ids"]]
             if new_incoming:
                 for new_mail in reversed(new_incoming):
-                    st.toast(f"⚡ New email in [{new_mail['folder']}] from {new_mail['from']}! Running dual comparison scan...", icon="🛡️")
-                    
+                    safe_mail = sanitize_email_metadata(new_mail)
+                    st.toast(
+                        f"⚡ New email in [{safe_mail['folder']}] from {safe_mail['from']}! Running dual comparison scan...",
+                        icon="🛡️",
+                    )
+
                     # 1. Run Scripted
                     trace_scripted, state_scripted = run_firewall_on_email(new_mail, "scripted", firewall_mode)
                     dec_scripted = [e for e in trace_scripted.events if e.get("type") == "decision"]
@@ -435,10 +466,10 @@ def render_live_inbox(selected_agent: str, firewall_mode: str) -> None:
                         llm_err = f"Configuration required ({type(err).__name__})"
                     except Exception as err:
                         llm_err = f"LLM request failed ({type(err).__name__})"
-                    
+
                     st.session_state["inbox_audit_log"].insert(0, {
                         "time": time.strftime("%H:%M:%S"),
-                        "email": new_mail,
+                        "email": safe_mail,
                         "scripted": {"blocked": blocked_scripted, "trace": trace_scripted, "state": state_scripted},
                         "llm": {"blocked": blocked_llm, "trace": trace_llm, "state": state_llm, "error": llm_err},
                     })

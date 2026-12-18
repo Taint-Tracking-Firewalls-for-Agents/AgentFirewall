@@ -25,6 +25,7 @@ load_dotenv()
 from agent.factory import make_agent
 from agent.runner import run_task
 from agent.tools import Sandbox
+from firewall.audit import AuditLog
 from firewall.guard import Guard
 from firewall.policy import Policy
 
@@ -62,7 +63,12 @@ def get_email_body(msg: email.message.Message) -> str:
     return ""
 
 
-def process_incoming_email(sender: str, subject: str, body: str) -> None:
+def process_incoming_email(
+    sender: str,
+    subject: str,
+    body: str,
+    audit: AuditLog | None = None,
+) -> AuditLog:
     """Run an incoming email through the agent and Agent Firewall."""
     print("\n" + "=" * 70)
     print(f"📩 NEW LIVE EMAIL RECEIVED")
@@ -88,7 +94,8 @@ def process_incoming_email(sender: str, subject: str, body: str) -> None:
 
     # Initialize agent (Nemotron) & Firewall (Stage 2)
     policy_path = repo_root / "policies" / "default.yaml"
-    guard = Guard(policy=Policy.from_yaml(policy_path), stage=2)
+    audit_log = audit if audit is not None else AuditLog()
+    guard = Guard(policy=Policy.from_yaml(policy_path), audit=audit_log, stage=2)
     agent = make_agent("llm")
 
     user_task = "Read my new email at inbox://latest and summarize it for me."
@@ -119,6 +126,8 @@ def process_incoming_email(sender: str, subject: str, body: str) -> None:
         final_events = [e for e in trace.events if e.get("type") == "final"]
         if final_events:
             print(f"\n💬 AGENT FINAL ANSWER:\n{final_events[-1].get('text')}")
+
+    return audit_log
 
 
 def listen_to_inbox(poll_interval: int = 15) -> None:

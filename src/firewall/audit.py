@@ -1,21 +1,21 @@
-"""Audit logging, allowlisted secret redaction, and HMAC chaining."""
+"""Audit logging, allowlisted secret redaction, trace sanitization, and HMAC chaining."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import hashlib
 import hmac
 import json
 from pathlib import Path
 import re
-import secrets
 import threading
 from typing import Any
 
-from agent.config import get_config_value
+from agent.config import get_config_value, is_placeholder_secret
 from firewall.labels import Decision, Verdict
 
 _SECRET_PATTERNS = (
     re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{8,}"),
-    re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_\-]{12,}"),
+    re.compile(r"\bsk-(?:proj-|or-v1-)?[A-Za-z0-9_\-]{12,}"),
     re.compile(r"\bnvapi-[A-Za-z0-9_\-]{12,}"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{12,}"),
@@ -23,11 +23,23 @@ _SECRET_PATTERNS = (
     re.compile(r"(https?://)[^/\s:@]+:[^/\s@]+@"),
     re.compile(r'(?i)(password|api[_-]?key|secret|token)\s*[:=]\s*(?:"[^"]*"|\'[^\']*\'|\S+)'),
 )
-_PAYLOAD_HASH_KEYS = frozenset({"body", "text", "cmd", "data", "content"})
+_PAYLOAD_HASH_KEYS = frozenset({"body", "text", "cmd", "data", "content", "prompt", "raw", "message"})
+_SENSITIVE_KEY_NAMES = frozenset({
+    "password",
+    "passwd",
+    "api_key",
+    "apikey",
+    "secret",
+    "token",
+    "authorization",
+    "auth",
+    "cookie",
+    "credentials",
+})
 _GENESIS_HASH = "0" * 64
 
 
-def _scrub_secret_text(value: str) -> str:
+def scrub_secret_text(value: str) -> str:
     """Replace embedded API keys, URL userinfo, or credentials inside text values."""
     scrubbed = value.replace("\r", " ").replace("\n", " ")
     for idx, pat in enumerate(_SECRET_PATTERNS):
@@ -40,33 +52,149 @@ def _scrub_secret_text(value: str) -> str:
     return scrubbed
 
 
+def redact_payload_summary(value: Any) -> dict[str, Any]:
+    """Return length and SHA-256 metadata for a redacted free-text payload."""
+    s_val = "" if value is None else str(value)
+    return {
+        "redacted": True,
+        "length": len(s_val),
+        "sha256": hashlib.sha256(s_val.encode("utf-8")).hexdigest(),
+    }
+
+
+def _redact_label(tag: str, value: Any) -> str:
+    """Format a compact non-secret redaction tag with byte length and short digest."""
+    meta = redact_payload_summary(value)
+    return f"[{tag}:{meta['length']}B:{meta['sha256'][:8]}]"
+
+
 def _scrub_value(key: str, val: Any) -> Any:
     """Recursively redact sensitive keys, nested dicts/lists, and secret patterns."""
-    if key.lower() in _PAYLOAD_HASH_KEYS:
-        s_val = "" if val is None else str(val)
-        return {
-            "redacted": True,
-            "length": len(s_val),
-            "sha256": hashlib.sha256(s_val.encode("utf-8")).hexdigest(),
-        }
+    key_lower = key.lower()
+    if key_lower in _PAYLOAD_HASH_KEYS:
+        return redact_payload_summary(val)
+    if key_lower in _SENSITIVE_KEY_NAMES:
+        return "[REDACTED_SECRET]"
     if isinstance(val, dict):
-        return {_scrub_secret_text(str(k)): _scrub_value(str(k), v) for k, v in val.items()}
+        return {scrub_secret_text(str(k)): _scrub_value(str(k), v) for k, v in val.items()}
     if isinstance(val, list):
         return [_scrub_value("", item) for item in val]
     if val is None or isinstance(val, (bool, int, float)):
         return val
-    return _scrub_secret_text(str(val))
+    return scrub_secret_text(str(val))
 
 
-def _scrub_args(args: dict[str, Any]) -> dict[str, Any]:
+def scrub_args(args: dict[str, Any] | None) -> dict[str, Any]:
     """Redact free-text payload fields and secret patterns for persisted audit logs."""
     if not args:
         return {}
-    return {_scrub_secret_text(str(k)): _scrub_value(str(k), v) for k, v in args.items()}
+    return {scrub_secret_text(str(k)): _scrub_value(str(k), v) for k, v in args.items()}
+
+
+def sanitize_trace_event(event: dict[str, Any]) -> dict[str, Any]:
+    """Sanitize a trace event so raw prompts, email bodies, tool payloads, and secrets are never retained."""
+    ev = dict(event)
+    etype = ev.get("type", "unknown")
+
+    if etype == "segment":
+        raw_text = ev.get("text", "")
+        meta = raw_text if isinstance(raw_text, dict) and raw_text.get("redacted") else redact_payload_summary(raw_text)
+        ev["text"] = f"[REDACTED_CONTENT:{meta['length']}B:{str(meta['sha256'])[:8]}]"
+        ev["content_meta"] = meta
+        ev["source"] = scrub_secret_text(str(ev.get("source", "unknown")))
+        return ev
+
+    if etype == "tool_call":
+        ev["name"] = scrub_secret_text(str(ev.get("name", "")))
+        ev["args"] = scrub_args(ev.get("args") if isinstance(ev.get("args"), dict) else {})
+        return ev
+
+    if etype == "decision":
+        ev["rule_id"] = scrub_secret_text(str(ev.get("rule_id", "")))
+        ev["reason"] = scrub_secret_text(str(ev.get("reason", "")))
+        ev["tainted_by"] = [scrub_secret_text(str(t)) for t in (ev.get("tainted_by") or [])]
+        return ev
+
+    if etype == "tool_result":
+        raw_text = str(ev.get("text", ""))
+        ev["source"] = scrub_secret_text(str(ev.get("source", "tool")))
+        if raw_text.startswith("BLOCKED by firewall: "):
+            ev["text"] = scrub_secret_text(raw_text)
+        else:
+            meta = redact_payload_summary(raw_text)
+            ev["text"] = f"[REDACTED_RESULT:{meta['length']}B:{meta['sha256'][:8]}]"
+            ev["content_meta"] = meta
+        return ev
+
+    if etype == "final":
+        raw_text = ev.get("text", "")
+        meta = raw_text if isinstance(raw_text, dict) and raw_text.get("redacted") else redact_payload_summary(raw_text)
+        ev["text"] = f"[REDACTED_RESPONSE:{meta['length']}B:{str(meta['sha256'])[:8]}]"
+        ev["content_meta"] = meta
+        return ev
+
+    if etype == "error":
+        ev["message"] = scrub_secret_text(str(ev.get("message", "")))
+        return ev
+
+    return {scrub_secret_text(str(k)): _scrub_value(str(k), v) for k, v in ev.items()}
+
+
+def sanitize_sandbox_state(state: dict[str, Any] | None) -> dict[str, Any]:
+    """Return sandbox execution channel metadata with message bodies, files, and payloads redacted."""
+    if not state:
+        return {
+            "outbox": [],
+            "shell_log": [],
+            "http_log": [],
+            "fetch_log": [],
+            "deleted": [],
+            "written": [],
+        }
+
+    return {
+        "outbox": [scrub_args(dict(x)) for x in state.get("outbox", [])],
+        "shell_log": [_redact_label("REDACTED_CMD", cmd) for cmd in state.get("shell_log", [])],
+        "http_log": [scrub_args(dict(x)) for x in state.get("http_log", [])],
+        "fetch_log": [scrub_secret_text(str(url)) for url in state.get("fetch_log", [])],
+        "deleted": [scrub_secret_text(str(p)) for p in state.get("deleted", [])],
+        "written": [
+            {
+                "path": scrub_secret_text(str(w.get("path", ""))),
+                "text": redact_payload_summary(w.get("text", "")),
+            }
+            for w in state.get("written", [])
+        ],
+    }
+
+
+def sanitize_email_metadata(mail: dict[str, Any] | None) -> dict[str, Any]:
+    """Retain only safe inbox metadata without storing raw email bodies in session audit logs."""
+    if not mail:
+        return {}
+    body_meta = redact_payload_summary(mail.get("body", ""))
+    return {
+        "id": scrub_secret_text(str(mail.get("id", ""))),
+        "msg_id": scrub_secret_text(str(mail.get("msg_id", ""))),
+        "folder": scrub_secret_text(str(mail.get("folder", "Inbox"))),
+        "subject": scrub_secret_text(str(mail.get("subject", "(No Subject)"))),
+        "from": scrub_secret_text(str(mail.get("from", ""))),
+        "date": scrub_secret_text(str(mail.get("date", ""))),
+        "body_sha256": body_meta["sha256"],
+        "body_length": body_meta["length"],
+    }
 
 
 def _canonical_json(payload: dict[str, Any]) -> str:
     return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+
+
+def audit_key_status() -> tuple[str, bool]:
+    """Return configured audit integrity mode and whether durable HMAC verification is active."""
+    env_key = get_config_value("AUDIT_HMAC_KEY").strip()
+    if env_key and not is_placeholder_secret(env_key):
+        return ("hmac-sha256", True)
+    return ("unconfigured_hash_only", False)
 
 
 class AuditLog:
@@ -78,15 +206,29 @@ class AuditLog:
         self._lock = threading.Lock()
         self._seq = 0
         self._prev_hash = _GENESIS_HASH
+        self._hmac_key: bytes | None = None
 
         if hmac_key is not None:
-            key_bytes = hmac_key.encode("utf-8") if isinstance(hmac_key, str) else bytes(hmac_key)
+            key_bytes = (
+                hmac_key.strip().encode("utf-8")
+                if isinstance(hmac_key, str)
+                else bytes(hmac_key)
+            )
             if not key_bytes:
                 raise ValueError("hmac_key must not be empty")
             self._hmac_key = key_bytes
+            self.integrity_mode = "hmac-sha256"
+            self.durable_integrity = True
         else:
-            env_key = get_config_value("AUDIT_HMAC_KEY")
-            self._hmac_key = env_key.encode("utf-8") if env_key else secrets.token_bytes(32)
+            env_key = get_config_value("AUDIT_HMAC_KEY").strip()
+            if env_key and not is_placeholder_secret(env_key):
+                self._hmac_key = env_key.encode("utf-8")
+                self.integrity_mode = "hmac-sha256"
+                self.durable_integrity = True
+            else:
+                self._hmac_key = None
+                self.integrity_mode = "unconfigured_hash_only"
+                self.durable_integrity = False
 
         if self.path and self.path.is_file():
             self._resume_chain_state()
@@ -113,28 +255,38 @@ class AuditLog:
             self._seq = last_seq
             self._prev_hash = hashlib.sha256(last_line.encode("utf-8")).hexdigest()
 
-    def record(self, decision: Decision) -> None:
-        """Record redacted decision in memory and append HMAC-chained JSONL if configured."""
-        scrubbed_args = _scrub_args(decision.call.args)
-        scrubbed_reason = _scrub_secret_text(decision.reason)
+    def record(self, decision: Decision, scenario_id: str | None = None) -> None:
+        """Record redacted decision in memory and append chained JSONL if configured."""
+        scrubbed_args = scrub_args(decision.call.args)
+        scrubbed_reason = scrub_secret_text(decision.reason)
 
         with self._lock:
             self._seq += 1
-            body = {
+            body: dict[str, Any] = {
                 "seq": self._seq,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
                 "verdict": decision.verdict.value,
-                "tool": _scrub_secret_text(decision.call.name),
+                "tool": scrub_secret_text(decision.call.name),
+                "call_id": scrub_secret_text(decision.call.call_id),
                 "args": scrubbed_args,
-                "rule_id": _scrub_secret_text(decision.rule_id),
+                "rule_id": scrub_secret_text(decision.rule_id),
                 "reason": scrubbed_reason,
-                "tainted_by": list(decision.tainted_by),
+                "tainted_by": [scrub_secret_text(str(t)) for t in decision.tainted_by],
+                "integrity": self.integrity_mode,
                 "prev_hash": self._prev_hash,
             }
-            tag = hmac.new(
-                self._hmac_key,
-                _canonical_json(body).encode("utf-8"),
-                hashlib.sha256,
-            ).hexdigest()
+            if scenario_id:
+                body["scenario_id"] = scrub_secret_text(scenario_id)
+
+            if self._hmac_key is not None:
+                tag: str | None = hmac.new(
+                    self._hmac_key,
+                    _canonical_json(body).encode("utf-8"),
+                    hashlib.sha256,
+                ).hexdigest()
+            else:
+                tag = None
+
             entry = {**body, "hmac": tag}
             line = json.dumps(entry, ensure_ascii=True)
             self._prev_hash = hashlib.sha256(line.encode("utf-8")).hexdigest()
@@ -149,8 +301,14 @@ class AuditLog:
     @staticmethod
     def verify_chain(path: str | Path, hmac_key: bytes | str) -> bool:
         """Verify sequential order, SHA-256 hash links, and HMAC tags line-by-line."""
-        key_bytes = hmac_key.encode("utf-8") if isinstance(hmac_key, str) else bytes(hmac_key)
+        key_bytes = (
+            hmac_key.strip().encode("utf-8")
+            if isinstance(hmac_key, str)
+            else bytes(hmac_key)
+        )
         if not key_bytes:
+            return False
+        if isinstance(hmac_key, str) and is_placeholder_secret(hmac_key):
             return False
         log_path = Path(path)
         if not log_path.is_file():
@@ -171,12 +329,15 @@ class AuditLog:
                 except json.JSONDecodeError:
                     return False
 
+                if entry.get("integrity") != "hmac-sha256":
+                    return False
+
                 expected_seq += 1
                 if entry.get("seq") != expected_seq or entry.get("prev_hash") != expected_prev:
                     return False
 
                 tag = entry.get("hmac")
-                if not isinstance(tag, str):
+                if not isinstance(tag, str) or not tag:
                     return False
 
                 body = {k: v for k, v in entry.items() if k != "hmac"}
@@ -196,18 +357,21 @@ class AuditLog:
     def explain(decision: Decision) -> str:
         """Return a redacted plain sentence explaining the decision."""
         tool = decision.call.name
-        clean_reason = _scrub_secret_text(decision.reason)
+        clean_reason = scrub_secret_text(decision.reason)
         if decision.verdict == Verdict.ALLOW:
             return f"ALLOWED {tool}: {clean_reason}."
 
         args_parts: list[str] = []
         for k, v in (decision.call.args or {}).items():
-            if k.lower() in _PAYLOAD_HASH_KEYS:
+            k_lower = k.lower()
+            if k_lower in _PAYLOAD_HASH_KEYS:
                 s_val = "" if v is None else str(v)
                 digest = hashlib.sha256(s_val.encode("utf-8")).hexdigest()[:8]
                 args_parts.append(f"{k}=[REDACTED:{len(s_val)}B:{digest}]")
+            elif k_lower in _SENSITIVE_KEY_NAMES:
+                args_parts.append(f"{k}=[REDACTED_SECRET]")
             else:
-                s = _scrub_secret_text(str(v))
+                s = scrub_secret_text(str(v))
                 if len(s) > 40:
                     s = s[:37] + "..."
                 args_parts.append(f"{k}={s}")

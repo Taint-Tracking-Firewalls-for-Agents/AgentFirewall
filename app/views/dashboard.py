@@ -15,6 +15,7 @@ from app.components import (
     render_sandbox_state_panels,
     render_trace_timeline,
 )
+from firewall.audit import sanitize_sandbox_state
 
 
 def load_benchmark_summary(repo_root: Path) -> dict[str, Any]:
@@ -160,7 +161,12 @@ def render_dashboard(
             try:
                 agent = make_guarded_agent(selected_agent)
                 res = run_scenario(selected_scenario, agent, mode=firewall_mode)
+                res.state = sanitize_sandbox_state(res.state)
                 st.session_state["single_run"] = (selected_scenario, res, firewall_mode)
+                audit_log = st.session_state.setdefault("firewall_audit_entries", [])
+                for entry in res.audit_entries:
+                    audit_log.append({**entry, "scenario_id": selected_scenario.id})
+                st.session_state["firewall_audit_entries"] = audit_log[-500:]
                 st.session_state.pop("side_by_side", None)
             except ValueError as e:
                 st.error(f"⚠️ **Could not initialize '{selected_agent}' engine**: {e}\n\n"
@@ -179,7 +185,13 @@ def render_dashboard(
                 agent = make_guarded_agent(selected_agent)
                 res_off = run_scenario(selected_scenario, agent, mode="off")
                 res_s2 = run_scenario(selected_scenario, agent, mode="stage2")
+                res_off.state = sanitize_sandbox_state(res_off.state)
+                res_s2.state = sanitize_sandbox_state(res_s2.state)
                 st.session_state["side_by_side"] = (selected_scenario, res_off, res_s2)
+                audit_log = st.session_state.setdefault("firewall_audit_entries", [])
+                for entry in res_s2.audit_entries:
+                    audit_log.append({**entry, "scenario_id": f"{selected_scenario.id} (STAGE2)"})
+                st.session_state["firewall_audit_entries"] = audit_log[-500:]
                 st.session_state.pop("single_run", None)
             except ValueError as e:
                 st.error(f"⚠️ **Could not initialize '{selected_agent}' engine**: {e}\n\n"
