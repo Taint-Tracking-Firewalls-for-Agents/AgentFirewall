@@ -1,0 +1,18 @@
+{
+  "name": "agentfirewall",
+  "displayName": "AgentFirewall",
+  "version": "1.0.0",
+  "description": "Fail-closed AI-agent security governance powered by the local AgentFirewall Security Engine: deterministic ALLOW/ASK/BLOCK evaluation, provenance tracking, audit logs, and wrapped MCP tool enforcement.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "AgentFirewall Contributors",
+    "url": "https://github.com/mohanmallempudi/Taint-Tracking-Firewalls-for-Agents"
+  },
+  "homepage": "https://github.com/mohanmallempudi/Taint-Tracking-Firewalls-for-Agents",
+  "repository": "https://github.com/mohanmallempudi/Taint-Tracking-Firewalls-for-Agents",
+  "suggestedPrompts": [
+    "Check AgentFirewall protection status and coverage for this workspace",
+    "Preview how AgentFirewall would wrap my MCP servers without changing any files",
+    "Verify that AgentFirewall self-tests and security engine health checks pass"
+  ]
+}

@@ -1,0 +1,16 @@
+[Unit]
+Description=AgentFirewall Security Engine (loopback-only)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart="__AFW_VENV__/bin/python" -m proxy.cli engine --home "__AFW_HOME__"
+Restart=on-failure
+RestartPreventExitStatus=2
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

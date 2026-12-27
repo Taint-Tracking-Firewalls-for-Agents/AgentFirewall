@@ -54,6 +54,11 @@ def call_openrouter_reasoning(
         payload["tools"] = tools
 
     url = get_config_value("LLM_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/") + "/chat/completions"
+    from proxy.egress import ModelGatewayGuard
+
+    gw_dec = ModelGatewayGuard().inspect_llm_request(endpoint_url=url, messages=messages)
+    if not gw_dec.allowed:
+        raise PermissionError(f"ModelGatewayGuard blocked outbound LLM call ({gw_dec.rule_id}): {gw_dec.reason}")
     resp = requests.post(url, headers=headers, data=json.dumps(payload), timeout=timeout)
     resp.raise_for_status()
     data = resp.json()
@@ -208,6 +213,21 @@ class LLMAgent:
             raise BudgetExceeded(
                 f"LLM request limit exceeded: {self.requests_count} >= {self.max_requests}"
             )
+
+        # Fail-closed ModelGatewayGuard check before every outbound LLM dispatch.
+        from proxy.egress import ModelGatewayGuard, scan_outbound_for_secrets
+
+        if self.base_url:
+            gw_dec = ModelGatewayGuard().inspect_llm_request(
+                endpoint_url=self.base_url.rstrip("/") + "/chat/completions",
+                messages=messages,
+            )
+            if not gw_dec.allowed:
+                raise PermissionError(f"ModelGatewayGuard blocked outbound LLM call ({gw_dec.rule_id}): {gw_dec.reason}")
+        else:
+            leaked, leak_reason = scan_outbound_for_secrets(messages)
+            if leaked:
+                raise PermissionError(f"ModelGatewayGuard blocked secret leak in LLM messages ({leak_reason})")
 
         # Prepare kwargs, adding extra_body reasoning for OpenRouter / Nemotron when enabled
         kwargs: dict[str, Any] = {

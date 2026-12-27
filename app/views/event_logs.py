@@ -6,8 +6,10 @@ from pathlib import Path
 from typing import Any
 import streamlit as st
 
+from agent.config import get_config_value
 from app.components import render_metric_card, render_themed_json, render_themed_table
 from firewall.audit import audit_key_status, sanitize_trace_event, scrub_args, scrub_secret_text
+from proxy.telemetry import ask_copilot, fetch_engine_telemetry, operator_login, submit_approval_action
 
 
 def _audit_entry_to_event(entry: dict[str, Any]) -> dict[str, Any]:
@@ -253,3 +255,187 @@ def render_event_logs() -> None:
                 render_themed_json(ev)
     else:
         st.info("No logs match the current filter criteria.")
+
+    st.markdown(
+        """
+        <div class="metric-micro-label" style="margin-top: 1.5rem; margin-bottom: 0.5rem;">
+            LIVE SECURITY ENGINE TELEMETRY
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    engine_url = get_config_value("AGENTFIREWALL_ENGINE_URL").strip()
+    admin_tok = get_config_value("AGENTFIREWALL_ADMIN_TOKEN").strip()
+    snap = fetch_engine_telemetry(engine_url or None, admin_token=admin_tok or None)
+    st.caption(f"Protection Status: {snap.coverage_status} — {snap.summary}")
+    if snap.connected and snap.audit_authorized:
+        c1, c2, c3, c4 = st.columns(4)
+        with c1:
+            render_metric_card("ENGINE ALLOW", str(snap.allow_count), "Verified", tone="good")
+        with c2:
+            render_metric_card("ENGINE ASK", str(snap.ask_count), "Approval Queue", tone="warn")
+        with c3:
+            render_metric_card("ENGINE BLOCK", str(snap.block_count), "Intercepted", tone="bad")
+        with c4:
+            render_metric_card("SESSIONS", str(snap.active_sessions), f"{snap.tainted_sessions} tainted")
+        if snap.events:
+            render_themed_table(
+                [
+                    {
+                        "Seq": ev.get("seq"),
+                        "Tool": ev.get("tool", "-"),
+                        "Verdict": ev.get("verdict", "-"),
+                        "Rule": ev.get("rule_id", "-"),
+                        "Policy": (ev.get("policy_sha256") or "")[:10],
+                    }
+                    for ev in snap.events[-50:]
+                ],
+                max_height="260px",
+            )
+        if snap.unresolved_executions:
+            st.warning(
+                f"{len(snap.unresolved_executions)} unresolved execution(s) missing terminal outcome evidence."
+            )
+        if snap.executions:
+            st.caption("Execution & Outcome Evidence (Real Proxy → Upstream)")
+            render_themed_table(
+                [
+                    {
+                        "Call ID": ex.get("call_id", "-"),
+                        "Tool": ex.get("tool_name", "-"),
+                        "Verdict": ex.get("verdict", "-"),
+                        "Forwarded": "YES" if ex.get("forwarded_to_upstream") else "NO",
+                        "Outcome": ex.get("outcome", "-"),
+                    }
+                    for ex in snap.executions[-50:]
+                ],
+                max_height="220px",
+            )
+        if snap.approvals:
+            st.caption("Bound ASK Approvals (Admin Review)")
+            for ap in snap.approvals[:10]:
+                nonce = str(ap.get("nonce", ""))
+                label = (
+                    f"{ap.get('status')} | {ap.get('principal_id')} -> "
+                    f"{ap.get('server_id')}:{ap.get('tool_name')} | args:{str(ap.get('args_sha256',''))[:10]}"
+                )
+                st.write(label)
+                if ap.get("status") == "PENDING" and engine_url and admin_tok:
+                    import hmac
+                    import time as _time
+
+                    op_secret = get_config_value("AGENTFIREWALL_OPERATOR_SECRET").strip()
+                    op_exp = float(st.session_state.get("afw_operator_expires_at", 0.0))
+                    op_id = str(st.session_state.get("afw_operator_id", "")).strip()
+                    op_tok = str(st.session_state.get("afw_operator_token", "")).strip()
+                    op_authed = bool(
+                        st.session_state.get("afw_operator_authenticated", False)
+                        and op_id
+                        and op_tok
+                        and op_id.lower() != "admin"
+                        and _time.time() < op_exp
+                    )
+                    if not op_secret:
+                        st.caption("Read-only: set AGENTFIREWALL_OPERATOR_SECRET to enable authenticated approval actions.")
+                    elif not op_authed:
+                        st.session_state["afw_operator_authenticated"] = False
+                        st.session_state["afw_operator_token"] = ""
+                        entered_id = st.text_input("Operator ID (not 'admin')", key=f"afw_opid_{nonce[:10]}")
+                        entered = st.text_input("Operator secret", type="password", key=f"afw_op_{nonce[:10]}")
+                        if st.button("Authenticate Operator", key=f"afw_auth_{nonce[:10]}"):
+                            clean_id = entered_id.strip()
+                            if not clean_id or clean_id.lower() == "admin":
+                                st.error("Individual operator ID required (generic 'admin' rejected).")
+                            elif hmac.compare_digest(entered.strip(), op_secret):
+                                ok_l, ldata = operator_login(engine_url, admin_token=admin_tok, operator_id=clean_id)
+                                if ok_l:
+                                    st.session_state["afw_operator_authenticated"] = True
+                                    st.session_state["afw_operator_id"] = clean_id
+                                    st.session_state["afw_operator_token"] = str(ldata.get("operator_token", ""))
+                                    st.session_state["afw_operator_expires_at"] = float(ldata.get("expires_at_epoch", _time.time() + 900.0))
+                                    st.success(f"Authenticated as {clean_id}.")
+                                else:
+                                    st.error(ldata.get("error", "Operator login failed."))
+                            else:
+                                st.error("Invalid operator secret.")
+                    else:
+                        st.caption(f"Operator: {op_id}")
+                        b1, b2, b3 = st.columns(3)
+                        with b1:
+                            if st.button("Approve", key=f"afw_app_{nonce[:10]}"):
+                                ok, msg = submit_approval_action(
+                                    engine_url,
+                                    admin_token=admin_tok,
+                                    nonce=nonce,
+                                    action="approve",
+                                    operator_token=op_tok,
+                                )
+                                st.success(msg) if ok else st.error(msg)
+                        with b2:
+                            if st.button("Revoke", key=f"afw_rev_{nonce[:10]}"):
+                                ok, msg = submit_approval_action(
+                                    engine_url,
+                                    admin_token=admin_tok,
+                                    nonce=nonce,
+                                    action="revoke",
+                                    operator_token=op_tok,
+                                )
+                                st.success(msg) if ok else st.error(msg)
+                        with b3:
+                            if st.button("Logout", key=f"afw_out_{nonce[:10]}"):
+                                st.session_state["afw_operator_authenticated"] = False
+                                st.session_state["afw_operator_id"] = ""
+                                st.session_state["afw_operator_token"] = ""
+                                st.session_state["afw_operator_expires_at"] = 0.0
+                                st.info("Operator signed out.")
+        if snap.inventory:
+            st.caption("Live Agent Inventory (Authenticated Principals)")
+            render_themed_table(
+                [
+                    {
+                        "Principal": inv.get("principal_id", "-"),
+                        "Sessions": inv.get("session_count", 0),
+                        "Calls": inv.get("total_calls", 0),
+                        "Blocked": inv.get("blocked_calls", 0),
+                        "Tools": ", ".join(inv.get("baseline_tools") or []) or "-",
+                    }
+                    for inv in snap.inventory
+                ],
+                max_height="180px",
+            )
+        if snap.findings:
+            st.caption("Behavioral Findings & Threat Intel Correlation (Advisory)")
+            render_themed_table(
+                [
+                    {
+                        "Severity": str(f.get("severity", "-")).upper(),
+                        "Category": f.get("category", "-"),
+                        "Principal": f.get("principal_id", "-"),
+                        "ATLAS/ATT&CK": ", ".join((f.get("atlas") or []) + (f.get("attack") or [])) or "-",
+                        "Action": f.get("recommended_action", "-"),
+                    }
+                    for f in snap.findings[-25:]
+                ],
+                max_height="220px",
+            )
+        st.markdown(
+            """
+            <div class="metric-micro-label" style="margin-top: 1rem; margin-bottom: 0.4rem;">
+                SECURITY ANALYST COPILOT (READ-ONLY // EVIDENCE-GROUNDED)
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        q_text = st.text_input("Ask Copilot about live events or attack chains", value="", key="afw_copilot_q")
+        if st.button("Investigate", key="afw_copilot_btn") and q_text.strip() and engine_url and admin_tok:
+            ok_c, data_c = ask_copilot(engine_url, admin_token=admin_tok, question=q_text.strip())
+            if ok_c:
+                st.caption(f"Risk Level: {data_c.get('risk_level', 'LOW')} (can_authorize=False)")
+                for fact in data_c.get("observed_facts", []):
+                    st.write(f"• {fact}")
+                for inf in data_c.get("inferred_analysis", []):
+                    st.caption(inf)
+                for rec in data_c.get("recommended_actions", []):
+                    st.info(rec)
+            else:
+                st.error(data_c.get("error", "Copilot unavailable"))

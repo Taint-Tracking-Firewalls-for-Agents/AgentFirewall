@@ -1,6 +1,8 @@
 """Firewall policy definition and evaluation."""
 from __future__ import annotations
 
+import hashlib
+import json
 from pathlib import Path
 from typing import Any
 import yaml
@@ -13,8 +15,12 @@ class Policy:
     """Firewall policy rules loaded from configuration."""
 
     def __init__(self, config: dict[str, Any]) -> None:
-        self.default_action: str = config.get("default", "ask")
-        self.tools: dict[str, dict[str, Any]] = config.get("tools", {})
+        self._config: dict[str, Any] = dict(config or {})
+        self.default_action: str = self._config.get("default", "ask")
+        self.tools: dict[str, dict[str, Any]] = dict(self._config.get("tools", {}))
+        self.policy_version: str = str(self._config.get("version", "v1"))
+        canonical = json.dumps(self._config, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+        self.policy_sha256: str = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> Policy:
@@ -57,7 +63,8 @@ class Policy:
             rule_id = "default"
             tier = "default"
         else:
-            action = rule["tainted"]
+            raw_action = rule.get("tainted")
+            action = str("block" if raw_action is None or str(raw_action).strip() == "" else raw_action).strip().lower()
             sensitive = list(rule.get("sensitive_args", []))
             rule_id = f"{call.name}:{action}"
             tier = str(rule.get("tier", "action"))

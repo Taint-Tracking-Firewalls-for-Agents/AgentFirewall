@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "hooks": {
+    "preToolUse": [
+      {
+        "command": "python \"./scripts/pre_tool_guard.py\"",
+        "timeout": 10,
+        "failClosed": true
+      }
+    ],
+    "beforeShellExecution": [
+      {
+        "command": "python \"./scripts/pre_tool_guard.py\"",
+        "timeout": 10,
+        "failClosed": true
+      }
+    ],
+    "beforeMCPExecution": [
+      {
+        "command": "python \"./scripts/pre_tool_guard.py\"",
+        "timeout": 10,
+        "failClosed": true
+      }
+    ]
+  }
+}

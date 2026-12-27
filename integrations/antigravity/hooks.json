@@ -1,0 +1,23 @@
+{
+  "agentfirewall": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python \"./scripts/pre_tool_guard.py\" --mode pre-invocation",
+        "timeout": 10
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"./scripts/pre_tool_guard.py\" --mode pre-tool-use",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

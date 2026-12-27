@@ -1,0 +1,57 @@
+services:
+  agentfirewall-engine:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.engine
+    image: agentfirewall-engine:local
+    restart: unless-stopped
+    user: "65534:65534"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:./seccomp-agentfirewall.json
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    networks:
+      - afw_internal
+    environment:
+      AGENTFIREWALL_ENV: "production"
+      AGENTFIREWALL_TOKEN: "${AGENTFIREWALL_TOKEN}"
+      AGENTFIREWALL_ADMIN_TOKEN: "${AGENTFIREWALL_ADMIN_TOKEN}"
+      AUDIT_HMAC_KEY: "${AUDIT_HMAC_KEY}"
+    volumes:
+      - afw_state:/var/lib/agentfirewall:rw
+    mem_limit: 512m
+    pids_limit: 64
+    cpus: 1.0
+    command:
+      - python
+      - -m
+      - proxy.cli
+      - engine
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8080"
+      - --production
+      - --db
+      - /var/lib/agentfirewall/audit_engine.db
+      - --session-db
+      - /var/lib/agentfirewall/sessions_engine.db
+      - --ops-db
+      - /var/lib/agentfirewall/ops_engine.db
+      - --prov-db
+      - /var/lib/agentfirewall/provenance_engine.db
+      - --registry-db
+      - /var/lib/agentfirewall/registry_engine.db
+      - --cap-db
+      - /var/lib/agentfirewall/capabilities_engine.db
+
+networks:
+  afw_internal:
+    internal: true
+
+volumes:
+  afw_state:

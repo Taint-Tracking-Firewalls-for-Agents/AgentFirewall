@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, "beta/**"]
 
 permissions:
   contents: read
@@ -25,7 +25,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -e ".[dev,signing]"
 
       - name: Run pytest suite
         env:
@@ -34,3 +34,117 @@ jobs:
 
       - name: Run bounded policy verification
         run: python benchmarks/verify_policy.py --k 2
+
+      - name: Run Semgrep static security checks
+        run: |
+          pip install --no-cache-dir "semgrep==1.189.0"
+          semgrep scan --metrics=off --config p/python --error src/proxy src/firewall
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build hardened engine image and run isolated self-test
+        run: |
+          docker build -f deploy/Dockerfile.engine -t agentfirewall-engine:ci .
+          docker run --rm --init --user=65534:65534 --network=none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m --cap-drop=ALL --security-opt=no-new-privileges:true --memory=256m --memory-swap=256m --pids-limit=64 agentfirewall-engine:ci python -m proxy.cli self-test --policy policies/default.yaml
+          docker run --rm -i --init --user=65534:65534 --network=none --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m --cap-drop=ALL --security-opt=no-new-privileges:true --memory=256m --memory-swap=256m --pids-limit=64 agentfirewall-engine:ci python - <<'PY'
+          import os
+          import socket
+
+          assert os.getuid() != 0, f"Container unexpectedly running as root: uid={os.getuid()}"
+          try:
+              with socket.create_connection(("1.1.1.1", 443), timeout=1):
+                  raise SystemExit("NETWORK_ESCAPE")
+          except OSError:
+              print("NETWORK_BLOCKED_OK")
+          PY
+
+  cross-platform:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.11", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install package with dev and signing extras
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,signing]"
+
+      - name: CLI smoke and self-test
+        run: |
+          agentfirewall --help
+          agentfirewall self-test --policy policies/default.yaml
+
+      - name: Run cross-platform integration tests
+        env:
+          LLM_API_KEY: mock-key
+        run: python -m pytest tests/test_p2_onboarding.py tests/test_p5_updates.py tests/test_event_driven_intel.py tests/test_phase2_adversarial.py tests/test_phase3_integrations.py tests/test_p9_autonomous_execution.py -q
+
+      - name: Run bounded policy verifier
+        run: python benchmarks/verify_policy.py --k 2
+
+  dashboard:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: dashboard/package-lock.json
+
+      - name: Install dashboard dependencies
+        run: npm ci
+
+      - name: Typecheck dashboard
+        run: npm run typecheck
+
+      - name: Run dashboard unit tests
+        run: npm test
+
+      - name: Build dashboard
+        run: npm run build
+
+  website:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: website/package-lock.json
+
+      - name: Install website dependencies
+        run: npm ci
+
+      - name: Typecheck website
+        run: npm run typecheck
+
+      - name: Build website
+        run: npm run build

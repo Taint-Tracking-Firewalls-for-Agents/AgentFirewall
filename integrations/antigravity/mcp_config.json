@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "agentfirewall-protected-fs": {
+      "command": "python",
+      "args": [
+        "./scripts/launch_mcp_proxy.py",
+        "--server-id",
+        "antigravity-fs",
+        "--url",
+        "http://127.0.0.1:8080",
+        "--token-env",
+        "AGENTFIREWALL_TOKEN",
+        "--",
+        "npx",
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "."
+      ]
+    }
+  }
+}

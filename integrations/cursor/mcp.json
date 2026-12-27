@@ -1,0 +1,22 @@
+{
+  "mcpServers": {
+    "agentfirewall-protected-fs": {
+      "type": "stdio",
+      "command": "agentfirewall",
+      "args": [
+        "proxy-stdio",
+        "--server-id",
+        "cursor-fs",
+        "--url",
+        "http://127.0.0.1:8080",
+        "--token-env",
+        "AGENTFIREWALL_TOKEN",
+        "--",
+        "npx",
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "."
+      ]
+    }
+  }
+}

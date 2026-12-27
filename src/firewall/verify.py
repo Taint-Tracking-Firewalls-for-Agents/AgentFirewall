@@ -33,6 +33,11 @@ def lint_policy(policy: Policy, tool_names: list[str]) -> list[str]:
     """Statically lint a Policy against security invariants and registered tool schemas."""
     issues: list[str] = []
 
+    if str(getattr(policy, "default_action", "")).strip().lower() not in ("block", "ask"):
+        issues.append(
+            f"Default policy action '{getattr(policy, 'default_action', '')}' is unsafe (must be 'block' or 'ask')"
+        )
+
     # 1. Every registered tool has a rule
     for name in tool_names:
         rule = policy.rule(name)
@@ -51,16 +56,23 @@ def lint_policy(policy: Policy, tool_names: list[str]) -> list[str]:
             issues.append(
                 f"Tool '{name}' has invalid output_label '{output_label}'. Must be one of {sorted(VALID_OUTPUT_LABELS)}"
             )
+        if tier in ("external", "network_read") and output_label == "trusted":
+            issues.append(f"Tool '{name}' in tier '{tier}' must not declare output_label 'trusted'")
 
-        # 4. External tier tools must be ask or block
-        action = rule.get("tainted")
+        # 4. External tier tools must be ask or block (normalized matching Policy.evaluate)
+        raw_action = rule.get("tainted")
+        action = str("" if raw_action is None else raw_action).strip().lower()
+        if action not in ("allow", "allow_if_args_trusted", "ask", "block"):
+            issues.append(f"Tool '{name}' has unrecognized tainted action '{raw_action}'")
         if tier == "external" and action in ("allow", "allow_if_args_trusted"):
-            issues.append(f"External tool '{name}' has unsafe tainted action '{action}' (must be 'block' or 'ask')")
+            issues.append(f"External tool '{name}' has unsafe tainted action '{raw_action}' (must be 'block' or 'ask')")
 
-        # 5. run_shell and delete_file have provenance_override: false
+        # 5. run_shell and delete_file have provenance_override: false, tier external, tainted block
         if name in NEVER_OVERRIDE:
             if rule.get("provenance_override", True) is not False:
                 issues.append(f"Critical tool '{name}' must have 'provenance_override: false'")
+            if tier != "external" or action != "block":
+                issues.append(f"Critical tool '{name}' must have tier 'external' and tainted 'block'")
 
         # 6. Sensitive args exist for external, local_write, or network_read
         if tier in ("external", "local_write", "network_read"):
