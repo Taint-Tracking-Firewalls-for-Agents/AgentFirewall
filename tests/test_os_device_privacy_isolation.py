@@ -378,3 +378,22 @@ def test_linux_landlock_and_seccomp_enforced_in_kernel(tmp_path: Path) -> None:
         assert resp["result"] == {"ok": True}
     finally:
         tr.close()
+
+
+def test_infer_command_ro_paths_includes_prefixed_runtime_lib_without_broad_prefix(tmp_path: Path) -> None:
+    from proxy.os_device_isolation import infer_command_ro_paths
+
+    # Simulate a non-venv prefixed runtime like /opt/hostedtoolcache/Python/3.11.18/x64/{bin,lib}.
+    prefix = tmp_path / "opt" / "hostedtoolcache" / "Python" / "3.11.18" / "x64"
+    bin_dir = prefix / "bin"
+    lib_dir = prefix / "lib"
+    bin_dir.mkdir(parents=True)
+    lib_dir.mkdir(parents=True)
+    py_exe = bin_dir / "python"
+    py_exe.write_text("", encoding="utf-8")
+
+    ro = infer_command_ro_paths([str(py_exe), "-c", "pass"])
+    assert str(bin_dir.resolve()) in ro
+    assert str(lib_dir.resolve()) in ro
+    assert str(prefix.resolve()) not in ro
+    assert str(tmp_path.resolve()) not in ro

@@ -493,10 +493,22 @@ def infer_command_ro_paths(command: list[str] | tuple[str, ...]) -> tuple[str, .
     # and resolved executable parent.
     for cand in (resolved, real_exe):
         parent = cand.parent
-        if parent.name == "bin" and (parent.parent / "pyvenv.cfg").is_file():
-            venv_root = str(parent.parent)
-            if venv_root not in out:
-                out.append(venv_root)
+        parent_str = str(parent)
+        if parent.name == "bin" and not parent_str.startswith(("/usr/", "/bin", "/sbin", "/lib")):
+            prefix = parent.parent
+            if (prefix / "pyvenv.cfg").is_file():
+                venv_root = str(prefix)
+                if venv_root not in out:
+                    out.append(venv_root)
+            else:
+                # Non-venv prefixed runtimes (e.g. GitHub Actions hostedtoolcache, pyenv, conda)
+                # load shared libs and stdlib from sibling <prefix>/lib (or lib64) via RPATH/RUNPATH.
+                for lib_name in ("lib", "lib64"):
+                    lib_dir = prefix / lib_name
+                    if lib_dir.is_dir():
+                        lib_str = str(lib_dir)
+                        if lib_str not in out:
+                            out.append(lib_str)
     parent_str = str(real_exe.parent)
     if parent_str not in out and not parent_str.startswith(("/usr/", "/bin", "/sbin", "/lib")):
         out.append(parent_str)
