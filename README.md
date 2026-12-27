@@ -1,16 +1,14 @@
 # AgentFirewall
 
-> **The security layer between your AI agents and the tools they can access.**
+> **Know what influenced your AI. Control what it can do.**
 
-**AgentFirewall** is a deterministic data-provenance security layer that monitors what influenced an AI agent and controls which tool calls can execute. Instead of guessing whether incoming text looks malicious, it tracks whether untrusted external data has entered the agent's context and enforces declarative **ALLOW**, **ASK**, or **BLOCK** policies before sensitive tool calls run.
+**AgentFirewall v1.0.0** is an agent-agnostic, deterministic data-provenance security layer and MCP reverse proxy that tracks what influenced an AI agent and enforces **ALLOW**, **ASK**, or **BLOCK** policies before sensitive tool calls execute. Advisory threat intelligence and behavioral signals never independently grant permission or override deterministic `BLOCK` decisions.
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Streamlit%20App-0B7A4B?style=flat-square)](https://agentfirewall.streamlit.app/?embed=true)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-1B5FD6?style=flat-square)](https://www.python.org/)
-[![UI](https://img.shields.io/badge/Dashboard-Streamlit-FF4B4B?style=flat-square)](https://streamlit.io/)
-[![LLM Engine](https://img.shields.io/badge/LLM-NVIDIA%20Nemotron%20%2F%20OpenRouter-76B900?style=flat-square)](https://openrouter.ai/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-0B7A4B?style=flat-square)](LICENSE)
+[![Version](https://img.shields.io/badge/Release-v1.0.0-0B7A4B?style=flat-square)](CHANGELOG.md)
 
-> **Research Prototype Notice:** AgentFirewall is an early-stage security prototype designed for threat modeling, benchmarking, and interactive demonstration. Tool executions run inside a simulated local sandbox, and production isolation controls are outside the scope of the current codebase.
+> **Coverage Note:** AgentFirewall protects tool calls routed through the local Security Engine, MCP reverse proxy, or installed agent hooks (Antigravity, Claude Code, Cursor). Direct unproxied SDK/CLI calls outside those boundaries are not intercepted. macOS is not claimed as supported in v1.0.0. See [docs/WINDOWS_AND_LINUX_INSTALL.md](docs/WINDOWS_AND_LINUX_INSTALL.md) for verified install, lifecycle, upgrade, repair, and uninstall instructions.
 
 ---
 
@@ -159,7 +157,7 @@ To evaluate argument provenance handling beyond standard scenarios, `benchmarks/
 ### 3. Bounded Policy Verification & Unit Tests
 
 - **Bounded Simulator Verification (`benchmarks/verify_policy.py`):** Performs static policy linting alongside exhaustive sequence checks over the simulator model up to step horizon $k = 2$ (**2,048 sequences / 4,096 transitions** across Stages 1 and 2) with **0 specification violations**. This verifies internal consistency of the policy specification within bounded depth $k = 2$; it is not a full-program proof of the Python runtime.
-- **Automated Test Suite (`tests/`):** **74 tests collected, 74 passed, 0 failed** (including concurrency isolation, A21 session-grant variants, audit log redaction/HMAC chaining, bounded context caps, mocked LLM behavior, safe IMAP/HTML email parsing, placeholder config checks, and Streamlit `AppTest` UI checks).
+- **Automated Test Suite (`tests/` & `dashboard/`):** **386 unique Python tests** passed across supported platforms (Windows offline: `378 passed, 1 Linux-only skipped`; Windows live threat-intel: `7/7 passed`; Ubuntu 24.04/WSL2: `381 passed, 5 Windows-only skipped`; combined: **386 unique tests passed on their intended platforms**) and **Dashboard Vitest: `24/24 passed`** (alongside `tsc --noEmit` and `next build`). Includes concurrency isolation, workspace grants, automation boundaries, device privacy & OS-level isolation, audit log redaction/HMAC chaining, bounded context caps, mocked LLM behavior, safe IMAP/HTML parsing, and placeholder config checks. Passing tests validate the tested scenarios only and do not guarantee the absence of defects.
 
 ---
 
@@ -167,14 +165,15 @@ To evaluate argument provenance handling beyond standard scenarios, `benchmarks/
 
 AgentFirewall is designed to mitigate **indirect prompt injection leading to unauthorized tool use or data exfiltration** when an agent ingests untrusted external text during a session.
 
-Current prototype boundaries and limitations:
+Current v1.0.0 enforcement boundaries and limitations:
 
-- **In-Process Prototype Boundary:** Policy enforcement currently runs inside the same Python process as the agent harness rather than across OS-isolated containers or an external network proxy. It relies on host integrity and is not hardened against arbitrary code execution inside the agent runtime.
-- **Mocked Execution Layer:** Built-in tools operate inside a temporary local `Sandbox` (recording simulated outbox, HTTP, shell, and delete logs) rather than performing production OS or network actions.
-- **Pre-Session Disk State Boundary:** Pre-existing local files on disk cannot authorize external/mutating actions without explicit matching session grants in `source="user"` input (closing the evaluated `A21` adaptive scenario), though arbitrary host/filesystem compromise outside the Python sandbox remains outside this prototype's threat model.
+- **Proxy vs. Unproxied Host Boundary:** Out-of-process protection covers MCP/tool traffic routed through AgentFirewall's standalone Security Engine (`src/proxy/server.py`) and wrapped stdio proxy (`proxy-stdio`), plus best-effort Antigravity `PreToolUse` hooks. Unproxied native OS applications remain outside the boundary (no kernel driver, privileged system service, or OS-wide hooks are installed).
+- **OS-Level Device Isolation:** Wrapped subprocesses apply Windows Job Object UI limits (`KILL_ON_JOB_CLOSE`, clipboard read/write denial verified via kernel readback, handle/desktop limits) with optional `CreateDesktopW` private desktops, or Linux/WSL2 `PR_SET_NO_NEW_PRIVS`, `RLIMIT_CORE=0`, Landlock ABI v1+, and x86_64 seccomp-BPF (`ptrace`/`process_vm_*` denied). Legacy benchmark demo tools in `src/agent/` still use a simulated local `Sandbox`.
+- **Pre-Session Disk State Boundary:** Pre-existing local files on disk cannot authorize external/mutating actions without explicit matching session grants in `source="user"` input (closing the evaluated `A21` adaptive scenario).
 - **Actions, Not Factual Accuracy:** The firewall governs *tool execution*, not conversational truth. It does not prevent an agent from repeating misleading claims found in untrusted content when answering a user directly.
 - **Channel-Label Reliance:** Security depends on the harness accurately classifying external sources as `UNTRUSTED`.
-- **Interactive UI Approvals:** Mid-execution human approval dialogs for `ASK` verdicts are represented via callbacks in code rather than an interactive pause-and-confirm modal in the Streamlit interface.
+- **Interactive Approvals:** Out-of-band human approvals for `ASK` verdicts are supported via the Next.js Command Center cockpit (`dashboard/`) and authenticated `/v1/approvals` APIs with operator sessions and anti-self-approval. Native host hook dialogs remain limited by host runtime APIs.
+- **Unsigned Windows Executable:** The standalone Windows binary (`agentfirewall.exe`) is **unsigned**—it has **no Microsoft Authenticode signature** and does **not** guarantee antivirus or Windows SmartScreen approval. Verify the published SHA-256 checksum against `SHA256SUMS.txt` before running it, or install from the Python wheel/source distribution.
 
 ---
 
@@ -188,17 +187,36 @@ Current prototype boundaries and limitations:
 ### Installation
 
 ```bash
-git clone https://github.com/Taint-Tracking-Firewalls-for-Agents/AgentFirewall.git
-cd AgentFirewall
+git clone https://github.com/Taint-Tracking-Firewalls-for-Agents/Taint-Tracking-Firewalls-for-Agents.git
+cd Taint-Tracking-Firewalls-for-Agents
 
 python -m venv .venv
 # Windows:
 .venv\Scripts\activate
-# macOS / Linux:
+# Linux (macOS is not supported in v1.0.0):
 # source .venv/bin/activate
 
-pip install -r requirements.txt
+# Install the AgentFirewall package and `agentfirewall` CLI (editable for local development):
+pip install -e .
+
+# Optional: include Streamlit dashboard and test dependencies:
+pip install -e ".[dashboard,dev]"
 ```
+
+You can also install directly from the repository with `pip install .`, or install the pinned demo/dashboard environment with `pip install -r requirements.txt`.
+
+Verify the CLI installation:
+
+```bash
+agentfirewall --help
+agentfirewall self-test --policy policies/default.yaml
+```
+
+The module invocation `python -m proxy.cli --help` remains supported when `src` is on `PYTHONPATH` or after installing the package.
+
+> **MCP wrapper environment note:** `agentfirewall wrap` generates a client config command that invokes `python -m proxy.cli proxy-stdio` using the active Python interpreter (`sys.executable`). Install `agentfirewall` (`pip install -e .` or `pip install .`) into that Python environment before launching wrapped MCP servers.
+
+> **Platform testing note:** Local package and runtime verification was performed on Windows 10/11 (x64, Python 3.14) and Ubuntu 24.04 / WSL2 (including Linux kernel controls and Docker containers). macOS is not supported or tested in v1.0.0. The standalone Windows `agentfirewall.exe` is unsigned (no Microsoft Authenticode signature; antivirus and SmartScreen approval are not guaranteed).
 
 ### Launch the Interactive Dashboard
 
@@ -247,7 +265,7 @@ $env:LLM_API_KEY="mock-key"
 python -m pytest -q
 ```
 
-macOS/Linux:
+Linux (Ubuntu 24.04 / WSL2):
 ```bash
 LLM_API_KEY=mock-key python -m pytest -q
 ```
@@ -260,19 +278,27 @@ Additional project documentation: [FRONTEND_GUIDE.md](FRONTEND_GUIDE.md) · [PRO
 
 ```text
 AgentFirewall/
-├── app/                   # Modular Streamlit cockpit UI, styles, components, and 7 page views
+├── app/                   # Legacy Streamlit UI, styles, components, and page views
+├── dashboard/             # Next.js Command Center cockpit (BFF, approvals, policies, settings)
+├── deploy/                # Windows (PowerShell) and Linux/WSL2 (bash/systemd) installers
+├── docs/                  # Architecture, installation, privacy, legal drafts, and release SBOM
+├── integrations/          # Host integration plugins (e.g. Antigravity PreToolUse hook & MCP config)
 ├── src/
-│   ├── firewall/          # Core taint labels, YAML policy engine, provenance engines, verifier, audit log
+│   ├── firewall/          # Taint labels, policy engine, automation boundaries, device privacy, audit, tasks
+│   ├── proxy/             # Standalone Security Engine, MCP reverse proxy, OS device isolation, lifecycle CLI
 │   ├── agent/             # Agent protocol, scripted & LLM agents, runner loop, scenarios, sandbox tools
 │   └── redteam/           # Adversarial mutation fuzzer and evaluation helpers
 ├── policies/              # Declarative YAML tool policy rules
 ├── benchmarks/            # Attack & benign scenario fixtures, benchmark/fuzzer/verifier runners, saved results
-├── tests/                 # Unit, integration, verification, and Streamlit AppTest suites
+├── tests/                 # Unit, integration, adversarial, OS isolation, and live-intel suites
 ├── examples/              # Standalone reasoning API usage example
 ├── run_demo.py            # Quick CLI demonstration (firewall off vs. on)
 ├── live_email_listener.py # Standalone IMAP polling prototype using Sandbox execution
 ├── .env.example           # Placeholder environment configuration template
+├── pyproject.toml         # Package metadata (v1.0.0, MIT) and optional extras
 ├── LICENSE                # MIT License
+├── SECURITY.md            # Security policy & vulnerability disclosure guidance
+├── THIRD_PARTY_NOTICES.md # Third-party attribution notices
 └── requirements.txt       # Python dependencies
 ```
 
@@ -293,4 +319,15 @@ AgentFirewall is licensed under the **MIT License**.
 
 `Copyright (c) 2026 Mohan Mallempudi and Vignesh Koustubha Dhar Appana`
 
-See [LICENSE](LICENSE) for full license terms. Third-party components and dependencies remain subject to their respective licenses.
+## Security, Privacy, Device Guard & Documentation
+
+- **Architecture & walkthrough:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/TECHNICAL_WALKTHROUGH.md](docs/TECHNICAL_WALKTHROUGH.md)
+- **Installation & lifecycle:** [docs/AGENT_INSTALL_GUIDE.md](docs/AGENT_INSTALL_GUIDE.md) (`init`, `discover`, `wrap`, `proxy-stdio`, `status`, `doctor`, `repair`, `upgrade`, `uninstall`).
+- **Security reporting:** [SECURITY.md](SECURITY.md) — report vulnerabilities privately to [`security.agentfirewall@gmail.com`](mailto:security.agentfirewall@gmail.com) (general support: [`support.agentfirewall@gmail.com`](mailto:support.agentfirewall@gmail.com)). Includes honest OS-level limits (unwrapped host binaries and native OS APIs outside the proxy boundary are not intercepted by AgentFirewall).
+- **Personal automation modes & Device Privacy Guard:** `assistive`, `supervised` (default), and `bounded` modes map directly to deterministic enforcement without loosening `BLOCK` rules. Defaults: `ASK` for single screenshot/screen capture, continuous screen recording, desktop streaming, camera, microphone, and accessibility/UI automation; `BLOCK` for clipboard reads, keystroke capture, general input monitoring, and unknown sensitive device access.
+- **Data inventory, retention & dependencies:** [docs/DATA_PRIVACY_INVENTORY.md](docs/DATA_PRIVACY_INVENTORY.md)
+- **Authoritative draft legal docs (legal review required):** [docs/legal/PRIVACY_POLICY.md](docs/legal/PRIVACY_POLICY.md) · [docs/legal/TERMS_OF_SERVICE.md](docs/legal/TERMS_OF_SERVICE.md)
+- **Contributing & changelog:** [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md)
+- **Release checklist:** [docs/V1_RELEASE_CHECKLIST.md](docs/V1_RELEASE_CHECKLIST.md) · [docs/audit/PHASE4_RELEASE_QUALIFICATION.md](docs/audit/PHASE4_RELEASE_QUALIFICATION.md)
+
+See [LICENSE](LICENSE) for full license terms. Third-party components and dependencies remain subject to their respective licenses. No Microsoft certification, antivirus approval, or 100% security guarantee is claimed.

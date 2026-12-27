@@ -1,27 +1,42 @@
 # Security Policy
 
-## Research Prototype Notice
+## Project Status Notice
 
-**AgentFirewall** is an experimental, early-stage cybersecurity research prototype intended for threat modeling, deterministic provenance evaluation, benchmarking, and interactive demonstration. It runs tool calls inside a simulated local sandbox and is **not** a production-hardened or independently audited security product. No warranty, security guarantee, or fixed remediation SLA is provided.
+**AgentFirewall `v1.0.0`** is a local-first, provenance-aware AI-agent security firewall providing deterministic `ALLOW` / `ASK` / `BLOCK` policy enforcement, MCP reverse-proxy routing, Device Privacy Guard defaults, emergency lockdown, and tamper-evident HMAC-chained audit logging. It has undergone internal adversarial reviews; no independent external third-party penetration test, fixed remediation SLA, or warranty is implied.
 
-## Scope
+## Supported Versions
 
-We welcome responsible security reports covering:
+| Version | Supported |
+| --- | --- |
+| `1.0.0` | Supported (stable release) |
+| Earlier pre-release / prototype tags | Unsupported |
 
-- **Firewall Policy & Provenance Bypasses:** Unintended gaps in `ALLOW` / `ASK` / `BLOCK` enforcement, taint propagation, or argument provenance validation.
-- **Tool Interception & Sandbox Boundaries:** Paths or execution flows that bypass the guard hook or escape the simulated local `Sandbox`.
-- **Dashboard & Credential Handling:** HTML/script injection, accidental secret exposure, unsafe error reporting, or weak defaults in the Streamlit application or CLI runners.
-- **Material Dependency Vulnerabilities:** Known vulnerabilities in third-party packages listed in `requirements.txt` that affect the prototype runtime.
+## Scope of the Security Boundary
+
+We welcome responsible reports covering:
+
+- **Policy, Taint & Provenance Bypasses:** Gaps in `ALLOW` / `ASK` / `BLOCK` enforcement, taint propagation, or argument provenance validation.
+- **Device Privacy Guard Bypasses:** Circumvention of default decisions (`ASK`: screenshot, screen recording, desktop streaming, camera, microphone, accessibility/UI automation; `BLOCK`: clipboard reads, keystroke capture, input monitoring, unknown sensitive capabilities).
+- **MCP Proxy, Isolation & Recovery:** Paths that bypass `proxy-stdio`, container/sandbox escapes, approval replay/TOCTOU, CRL bypass, or lockdown recovery flaws.
+- **Dashboard & Credential Handling:** Auth/CSRF/XSS issues, secret leakage in logs/errors/diagnostics, or weak defaults.
+- **Dependency Vulnerabilities:** Known vulnerabilities affecting packages declared in `pyproject.toml` (authoritative Python dependency manifest) or `dashboard/package.json`.
+
+## Known Limitations
+
+- Direct unwrapped host processes, shell commands, or native OS capture APIs (`BitBlt`, `GetClipboardData`, `SetWindowsHookEx`, `/dev/video0`, `CoreGraphics`) executing outside AgentFirewall require OS-level isolation and are **not** guaranteed to be intercepted by Python pattern matching alone.
+- Antigravity plugin hooks can fail open on host crash or timeout; wrapped `agentfirewall proxy-stdio` MCP routing is the authoritative boundary.
+- macOS is not supported in v1.0.0; Windows 10/11 (x64) and Linux (Ubuntu 24.04 / WSL2) are the supported v1.0.0 platforms.
 
 ## Reporting a Vulnerability
 
-- **Preferred Channel:** Report suspected vulnerabilities privately via **GitHub Private Vulnerability Reporting** under the **Security** tab of `Taint-Tracking-Firewalls-for-Agents/AgentFirewall` (when enabled on the repository).
-- **Do Not Open Public Issues for Active Exploits or Secrets:** Please do **not** post unpublished exploit details, working bypass payloads targeting live deployments, API keys, passwords, or private inbox data in public GitHub issues, pull requests, or discussions.
-- **What to Include:**
-  - Component or file affected and the firewall mode (`off`, `stage1`, `stage2`).
-  - Minimal reproduction steps or test case showing the observed vs. expected behavior.
-  - Impact assessment (within the simulated prototype scope vs. public demo host).
+- **Dedicated Security Email:** [`security.agentfirewall@gmail.com`](mailto:security.agentfirewall@gmail.com)
+- **Preferred GitHub Channel:** Report suspected vulnerabilities privately via **GitHub Private Vulnerability Reporting** under the **Security** tab of `Taint-Tracking-Firewalls-for-Agents/Taint-Tracking-Firewalls-for-Agents` (when enabled on the repository).
+- **General Support Only (Not for Vulnerabilities):** [`support.agentfirewall@gmail.com`](mailto:support.agentfirewall@gmail.com) — use this address only for general installation, usage, or non-security questions.
+- **Do Not Open Public Issues for Active Exploits or Secrets:** Never post unpublished exploit payloads, API keys, tokens, or private user data in public issues or pull requests.
+- **Include:** Affected component/file, mode/stage, minimal reproduction steps, observed vs. expected behavior, and impact assessment.
 
 ## Disclosure & Coordination
 
-Project maintainers (**Mohan Mallempudi** and **Vignesh Koustubha Dhar Appana**) coordinate security triage and fixes together. Please allow reasonable time for coordinated review before any public disclosure.
+Project maintainers (**Mohan Mallempudi** and **Vignesh Koustubha Dhar Appana**) coordinate security triage, fixes, and disclosure timing together. Please allow reasonable time for investigation and remediation before public disclosure (no fixed SLA is promised for this open-source project). Security fixes are communicated via release notes and `CHANGELOG.md` after verification.
+
+We appreciate responsible, good-faith security research that avoids accessing other users' data, disrupting external services, or degrading privacy.

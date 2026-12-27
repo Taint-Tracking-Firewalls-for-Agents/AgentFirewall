@@ -20,33 +20,54 @@ _SECRET_PATTERNS = (
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{12,}"),
     re.compile(r"\bAIza[A-Za-z0-9_\-]{16,}"),
+    re.compile(r"\bdpgt_[A-Za-z0-9_\-]{12,}"),
     re.compile(r"(https?://)[^/\s:@]+:[^/\s@]+@"),
-    re.compile(r'(?i)(password|api[_-]?key|secret|token)\s*[:=]\s*(?:"[^"]*"|\'[^\']*\'|\S+)'),
+    re.compile(
+        r'(?i)(["\']?(?:password|passwd|api[_-]?key|client[_-]?secret|private[_-]?key|aws_secret_access_key|secret|token)["\']?\s*[:=]\s*)(?:"[^"]*"|\'[^\']*\'|[^\s,}\]]+)'
+    ),
+    re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)"),
+    re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b"),
 )
-_PAYLOAD_HASH_KEYS = frozenset({"body", "text", "cmd", "data", "content", "prompt", "raw", "message"})
+_PAYLOAD_HASH_KEYS = frozenset({"body", "text", "cmd", "data", "content", "prompt", "raw", "message", "focus", "title"})
 _SENSITIVE_KEY_NAMES = frozenset({
     "password",
     "passwd",
     "api_key",
     "apikey",
+    "x-api-key",
+    "x-auth-token",
+    "client_secret",
+    "private_key",
+    "ssh_key",
+    "aws_secret_access_key",
     "secret",
     "token",
     "authorization",
+    "proxy-authorization",
     "auth",
     "cookie",
+    "set-cookie",
     "credentials",
+    "_device_approval_token",
+    "device_approval_token",
+    "approval_token",
+    "_approval_nonce",
+    "approval_nonce",
+    "_proxy_credential",
+    "operator_token",
+    "session_token",
 })
 _GENESIS_HASH = "0" * 64
 
 
 def scrub_secret_text(value: str) -> str:
-    """Replace embedded API keys, URL userinfo, or credentials inside text values."""
+    """Replace embedded API keys, PEM blocks, JWTs, URL userinfo, or credentials inside text values."""
     scrubbed = value.replace("\r", " ").replace("\n", " ")
     for idx, pat in enumerate(_SECRET_PATTERNS):
-        if idx == 6:
+        if idx == 7:
             scrubbed = pat.sub(r"\1[REDACTED_SECRET]@", scrubbed)
-        elif idx == 7:
-            scrubbed = pat.sub(r"\1=[REDACTED_SECRET]", scrubbed)
+        elif idx == 8:
+            scrubbed = pat.sub(r"\1[REDACTED_SECRET]", scrubbed)
         else:
             scrubbed = pat.sub("[REDACTED_SECRET]", scrubbed)
     return scrubbed
@@ -77,7 +98,7 @@ def _scrub_value(key: str, val: Any) -> Any:
         return "[REDACTED_SECRET]"
     if isinstance(val, dict):
         return {scrub_secret_text(str(k)): _scrub_value(str(k), v) for k, v in val.items()}
-    if isinstance(val, list):
+    if isinstance(val, (list, tuple, set)):
         return [_scrub_value("", item) for item in val]
     if val is None or isinstance(val, (bool, int, float)):
         return val
@@ -200,8 +221,14 @@ def audit_key_status() -> tuple[str, bool]:
 class AuditLog:
     """Records firewall decisions in memory and tamper-evident redacted JSONL files."""
 
-    def __init__(self, path: str | Path | None = None, hmac_key: bytes | str | None = None) -> None:
+    def __init__(
+        self,
+        path: str | Path | None = None,
+        hmac_key: bytes | str | None = None,
+        store: Any = None,
+    ) -> None:
         self.path = Path(path) if path else None
+        self._store = store
         self.entries: list[dict[str, Any]] = []
         self._lock = threading.Lock()
         self._seq = 0
@@ -230,8 +257,19 @@ class AuditLog:
                 self.integrity_mode = "unconfigured_hash_only"
                 self.durable_integrity = False
 
+        file_resumed = False
         if self.path and self.path.is_file():
             self._resume_chain_state()
+            file_resumed = self._seq > 0
+
+        if self._store is not None and callable(getattr(self._store, "chain_tip", None)):
+            store_seq, store_prev = self._store.chain_tip(hmac_key=self._hmac_key)
+            if file_resumed and (store_seq != self._seq or store_prev != self._prev_hash):
+                raise ValueError(
+                    "Audit chain state mismatch between JSONL file and durable store"
+                )
+            self._seq = store_seq
+            self._prev_hash = store_prev
 
     def _resume_chain_state(self) -> None:
         """Continue sequence number and prev_hash when appending to an existing log."""
@@ -255,15 +293,23 @@ class AuditLog:
             self._seq = last_seq
             self._prev_hash = hashlib.sha256(last_line.encode("utf-8")).hexdigest()
 
-    def record(self, decision: Decision, scenario_id: str | None = None) -> None:
-        """Record redacted decision in memory and append chained JSONL if configured."""
+    def record(
+        self,
+        decision: Decision,
+        scenario_id: str | None = None,
+        *,
+        policy_version: str | None = None,
+        policy_sha256: str | None = None,
+        server_id: str | None = None,
+    ) -> int:
+        """Record redacted decision in memory and append chained JSONL/SQLite; return assigned seq."""
         scrubbed_args = scrub_args(decision.call.args)
         scrubbed_reason = scrub_secret_text(decision.reason)
 
         with self._lock:
-            self._seq += 1
+            next_seq = self._seq + 1
             body: dict[str, Any] = {
-                "seq": self._seq,
+                "seq": next_seq,
                 "timestamp": datetime.now(timezone.utc).isoformat(),
                 "verdict": decision.verdict.value,
                 "tool": scrub_secret_text(decision.call.name),
@@ -277,6 +323,12 @@ class AuditLog:
             }
             if scenario_id:
                 body["scenario_id"] = scrub_secret_text(scenario_id)
+            if policy_version:
+                body["policy_version"] = scrub_secret_text(policy_version)
+            if policy_sha256:
+                body["policy_sha256"] = scrub_secret_text(policy_sha256)
+            if server_id:
+                body["server_id"] = scrub_secret_text(server_id)
 
             if self._hmac_key is not None:
                 tag: str | None = hmac.new(
@@ -289,14 +341,23 @@ class AuditLog:
 
             entry = {**body, "hmac": tag}
             line = json.dumps(entry, ensure_ascii=True)
-            self._prev_hash = hashlib.sha256(line.encode("utf-8")).hexdigest()
-            self.entries.append(entry)
+            next_hash = hashlib.sha256(line.encode("utf-8")).hexdigest()
+
+            # Persist to durable store/file BEFORE advancing in-memory chain state so
+            # audit write failures fail closed without leaving silent gaps.
+            if self._store is not None:
+                self._store.append_entry(entry, line_hash=next_hash)
 
             if self.path:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
                 with open(self.path, "a", encoding="utf-8") as f:
                     f.write(line + "\n")
                     f.flush()
+
+            self._seq = next_seq
+            self._prev_hash = next_hash
+            self.entries.append(entry)
+            return next_seq
 
     @staticmethod
     def verify_chain(path: str | Path, hmac_key: bytes | str) -> bool:

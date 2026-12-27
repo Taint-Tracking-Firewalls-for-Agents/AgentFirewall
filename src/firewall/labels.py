@@ -21,9 +21,9 @@ class Verdict(str, Enum):
     BLOCK = "BLOCK"
 
 
-@dataclass
+@dataclass(frozen=True)
 class Segment:
-    """A tracked data segment."""
+    """An immutable tracked data segment."""
     id: str
     text: str
     label: Label | str
@@ -127,6 +127,28 @@ class TaintedContext:
             self._has_external_data = True
         self.segments.append(bounded_seg)
         self._compact()
+
+    def snapshot(self) -> dict[str, Any]:
+        """Return a snapshot of full segment and sticky taint state using immutable tuples."""
+        return {
+            "segments": tuple(self.segments),
+            "counter": self._counter,
+            "ever_tainted": self._ever_tainted,
+            "has_external_data": self._has_external_data,
+            "tainted_id_history": tuple(self._tainted_id_history),
+            "untrusted_summary_history": tuple(self._untrusted_summary_history),
+            "omitted_tainted_count": self._omitted_tainted_count,
+        }
+
+    def restore(self, state: dict[str, Any]) -> None:
+        """Atomically restore full segment and sticky taint state from snapshot()."""
+        self.segments[:] = list(state["segments"])
+        self._counter = int(state["counter"])
+        self._ever_tainted = bool(state["ever_tainted"])
+        self._has_external_data = bool(state["has_external_data"])
+        self._tainted_id_history[:] = list(state["tainted_id_history"])
+        self._untrusted_summary_history[:] = list(state["untrusted_summary_history"])
+        self._omitted_tainted_count = int(state["omitted_tainted_count"])
 
     def is_tainted(self) -> bool:
         """Check if any current or historical segment in context is UNTRUSTED."""

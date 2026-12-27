@@ -8,3 +8,36 @@ benchmarks/results/llm_calls.jsonl
 
 .env.*
 !.env.example
+
+# SQLite runtime databases and journals
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+
+# Local browser profiles
+chrome_shot_profile*/
+
+# Python build and packaging artifacts
+build/
+dist/
+*.egg-info/
+
+# Next.js Command Center local artifacts
+dashboard/node_modules/
+dashboard/.next/
+dashboard/out/
+dashboard/.env.local
+
+# Public website build artifacts
+website/node_modules/
+website/.next/
+website/out/
+
+# Generated TypeScript metadata
+**/tsconfig.tsbuildinfo

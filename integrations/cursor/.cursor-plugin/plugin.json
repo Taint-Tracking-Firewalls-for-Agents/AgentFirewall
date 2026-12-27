@@ -1,0 +1,13 @@
+{
+  "name": "agentfirewall",
+  "version": "1.0.0",
+  "description": "Fail-closed AI-agent security governance powered by the local AgentFirewall Security Engine: deterministic ALLOW/ASK/BLOCK evaluation, provenance tracking, audit logs, and wrapped MCP tool enforcement.",
+  "author": {
+    "name": "AgentFirewall Contributors"
+  },
+  "homepage": "https://github.com/mohanmallempudi/Taint-Tracking-Firewalls-for-Agents",
+  "repository": "https://github.com/mohanmallempudi/Taint-Tracking-Firewalls-for-Agents",
+  "rules": ["rules/*.mdc"],
+  "skills": "./skills/",
+  "hooks": "./hooks/hooks.json"
+}

@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "example-protected-server": {
+      "command": "agentfirewall",
+      "args": [
+        "proxy-stdio",
+        "--server-id", "example-server",
+        "--engine-url", "http://127.0.0.1:8080",
+        "--",
+        "npx", "-y", "@modelcontextprotocol/server-filesystem", "."
+      ]
+    }
+  }
+}

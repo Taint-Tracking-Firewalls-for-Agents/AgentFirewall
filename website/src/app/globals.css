@@ -1,0 +1,71 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="light"] {
+  --bg: #cdefe0;
+  --grid: rgba(10, 37, 64, 0.06);
+  --panel: #ffffff;
+  --panel-alt: #eafbf3;
+  --ink: #0a2540;
+  --muted: #33536b;
+  --line: rgba(10, 37, 64, 0.18);
+  --navy: #0b1d33;
+  --accent: #e11d48;
+  --sec-allow: #0b7a4b;
+  --sec-allow-soft: rgba(11, 122, 75, 0.11);
+  --sec-ask: #9a5b00;
+  --sec-ask-soft: rgba(154, 91, 0, 0.12);
+  --sec-block: #e11d48;
+  --sec-block-soft: rgba(225, 29, 72, 0.11);
+  --sec-trust: #1b5fd6;
+  --sec-trust-soft: rgba(27, 95, 214, 0.11);
+}
+
+[data-theme="dark"] {
+  --bg: #0a0a0f;
+  --grid: rgba(244, 244, 250, 0.04);
+  --panel: #14141c;
+  --panel-alt: #1a1a24;
+  --ink: #f4f4fa;
+  --muted: #9b9bb0;
+  --line: rgba(244, 244, 250, 0.14);
+  --navy: #14141c;
+  --accent: #c6f432;
+  --sec-allow: #22c55e;
+  --sec-allow-soft: rgba(34, 197, 94, 0.14);
+  --sec-ask: #ffb84d;
+  --sec-ask-soft: rgba(255, 184, 77, 0.14);
+  --sec-block: #f43f5e;
+  --sec-block-soft: rgba(244, 63, 94, 0.15);
+  --sec-trust: #59a6ff;
+  --sec-trust-soft: rgba(89, 166, 255, 0.14);
+}
+
+html,
+body {
+  min-height: 100%;
+  background-color: var(--bg);
+  color: var(--ink);
+  background-image:
+    linear-gradient(to right, var(--grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+  font-family: "Martian Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.font-display {
+  font-family: "Big Shoulders Display", "Arial Narrow", sans-serif;
+  letter-spacing: 0.02em;
+}
+
+.afw-card {
+  background-color: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.afw-alt {
+  background-color: var(--panel-alt);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}

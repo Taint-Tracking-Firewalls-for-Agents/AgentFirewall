@@ -1,0 +1,23 @@
+# CONFIGURATION ONLY — NOT RUNTIME VERIFIED ON THIS HOST
+# Reference TLS 1.3 + mTLS ingress reverse proxy bridging external clients into afw_internal.
+events {}
+
+http {
+  server {
+    listen 8443 ssl;
+    server_name agentfirewall.internal;
+
+    ssl_certificate     /etc/nginx/certs/server.crt;
+    ssl_certificate_key /etc/nginx/certs/server.key;
+    ssl_client_certificate /etc/nginx/certs/ca.crt;
+    ssl_verify_client   on;
+    ssl_protocols       TLSv1.3;
+
+    location / {
+      proxy_pass http://agentfirewall-engine:8080;
+      proxy_set_header Host $host;
+      proxy_set_header X-Client-Cert-DN $ssl_client_s_dn;
+      proxy_read_timeout 15s;
+    }
+  }
+}

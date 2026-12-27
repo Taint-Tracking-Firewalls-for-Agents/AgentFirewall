@@ -1,9 +1,9 @@
 """Firewall guard intercepting tool calls."""
 from __future__ import annotations
 
-import time
 from typing import Any
 from firewall.audit import AuditLog
+from firewall.evaluator import PolicyEvaluator
 from firewall.labels import Decision, TaintedContext, ToolCall, Verdict
 from firewall.policy import Policy
 
@@ -24,6 +24,13 @@ class Guard:
         self.enabled = enabled
         self.stage = stage
         self.enforce_user_grants = enforce_user_grants
+        self._evaluator = PolicyEvaluator(
+            policy=policy,
+            audit=audit,
+            enabled=enabled,
+            stage=stage,
+            enforce_user_grants=enforce_user_grants,
+        )
         self.stats: dict[str, Any] = {
             "checks": 0,
             "overhead_ms_total": 0.0,
@@ -35,31 +42,23 @@ class Guard:
         """Check a tool call against the policy."""
         self.stats["checks"] += 1
 
-        if not self.enabled:
-            return Decision(
-                verdict=Verdict.ALLOW,
-                reason="firewall disabled",
-                rule_id="firewall_off",
-                tainted_by=[],
-                call=call,
-            )
-
-        t0 = time.perf_counter()
-        decision = self.policy.evaluate(
+        decision, elapsed_ms = self._evaluator.evaluate_with_timing(
             call,
             context,
+            policy=self.policy,
+            audit=self.audit,
+            enabled=self.enabled,
             stage=self.stage,
             enforce_user_grants=self.enforce_user_grants,
         )
-        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        if not self.enabled:
+            return decision
+
         self.stats["overhead_ms_total"] += elapsed_ms
 
         if decision.verdict == Verdict.BLOCK:
             self.stats["blocks"] += 1
         elif decision.verdict == Verdict.ASK:
             self.stats["asks"] += 1
-
-        if self.audit is not None:
-            self.audit.record(decision)
 
         return decision

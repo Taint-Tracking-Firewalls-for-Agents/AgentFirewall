@@ -1,0 +1,30 @@
+import type { Metadata } from "next";
+import "./globals.css";
+import { CommandCenterProvider } from "@/components/CommandCenterProvider";
+import { AppShell } from "@/components/AppShell";
+
+export const metadata: Metadata = {
+  title: "AgentFirewall — Command Center",
+  description: "Know what influenced your AI. Control what it can do.",
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html lang="en" data-theme="light">
+      <head />
+      <body>
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-1.5 focus:text-xs focus:font-bold focus:bg-white focus:text-slate-900 focus:border focus:border-slate-900"
+        >
+          Skip to main content
+        </a>
+        <CommandCenterProvider>
+          <AppShell>{children}</AppShell>
+        </CommandCenterProvider>
+      </body>
+    </html>
+  );
+}

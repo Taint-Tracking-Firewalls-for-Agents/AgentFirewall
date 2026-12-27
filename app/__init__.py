@@ -1,0 +1,1 @@
+# Makes `app/` a proper Python package so `from app.styles import ...` works.

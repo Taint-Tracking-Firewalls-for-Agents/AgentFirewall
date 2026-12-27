@@ -1,0 +1,12 @@
+---
+description: Route sensitive tool and MCP actions through AgentFirewall and respect fail-closed decisions.
+alwaysApply: true
+---
+
+# AgentFirewall Security Policy
+
+- Never attempt to bypass `agentfirewall proxy-stdio`, Cursor `hooks.json`, or `POST /v1/guard/evaluate`.
+- Treat `BLOCK` / `deny` verdicts from AgentFirewall as final until an authorized operator changes policy.
+- Treat `ASK` verdicts as requiring explicit human approval bound to the exact session, task, server, tool, and arguments.
+- Never hardcode runtime tokens, admin tokens, or API keys in MCP configs, rules, or commits.
+- When reporting protection coverage, distinguish wrapped MCP servers and fail-closed hooks from unwrapped direct shell or network calls.
