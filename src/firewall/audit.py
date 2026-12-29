@@ -60,7 +60,7 @@ _SENSITIVE_KEY_NAMES = frozenset({
 _GENESIS_HASH = "0" * 64
 
 
-def scrub_secret_text(value: str, *, preserve_newlines: bool = False) -> str:
+def redact_text(value: str, *, preserve_newlines: bool = False) -> str:
     """Replace embedded API keys, PEM blocks, JWTs, URL userinfo, or credentials inside text values."""
     scrubbed = value if preserve_newlines else value.replace("\r", " ").replace("\n", " ")
     for idx, pat in enumerate(_SECRET_PATTERNS):
@@ -71,6 +71,11 @@ def scrub_secret_text(value: str, *, preserve_newlines: bool = False) -> str:
         else:
             scrubbed = pat.sub("[REDACTED_SECRET]", scrubbed)
     return scrubbed
+
+
+def scrub_secret_text(value: str, *, preserve_newlines: bool = False) -> str:
+    """Backwards-compatible alias for redact_text()."""
+    return redact_text(value, preserve_newlines=preserve_newlines)
 
 
 def redact_sensitive_value(
@@ -94,7 +99,7 @@ def redact_sensitive_value(
             for sec in active_secrets:
                 if sec in out:
                     out = out.replace(sec, "[REDACTED_SECRET]")
-            return scrub_secret_text(out, preserve_newlines=preserve_newlines)
+            return redact_text(out, preserve_newlines=preserve_newlines)
         if isinstance(val, dict):
             return {
                 _walk(str(k), ""): _walk(v, str(k))

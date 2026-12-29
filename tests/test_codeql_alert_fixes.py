@@ -200,8 +200,8 @@ def test_engine_startup_error_scrubs_secrets_from_stderr(monkeypatch, tmp_path: 
     assert rc == 2
     err = capsys.readouterr().err
     assert secret_tok not in err
-    assert "Startup configuration rejected:" in err
-    assert "REDACTED_SECRET" in err
+    assert "Startup configuration rejected (ValueError):" in err
+    assert "verify distinct strong credentials" in err
 
 
 def test_engine_invalid_port_scrubs_secret_bearing_value(monkeypatch, tmp_path: Path, capsys):
@@ -222,6 +222,7 @@ def test_engine_invalid_port_scrubs_secret_bearing_value(monkeypatch, tmp_path: 
     err = capsys.readouterr().err
     assert secret_tok not in err
     assert "Invalid engine port:" in err
+    assert "0 and 65535" in err
 
 
 # ---------------------------------------------------------------------------
