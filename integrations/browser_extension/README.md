@@ -2,10 +2,10 @@
 
 Local-first Manifest V3 browser extension protecting ordinary **free and paid consumer accounts** on:
 
-1. **ChatGPT** — `https://chatgpt.com/`, `https://chat.openai.com/` *(live composer DOM verified 2026-12-29)*
-2. **Claude** — `https://claude.ai/` *(unauthenticated visit redirects to `/login`; sign in to activate composer)*
-3. **Google Gemini** — `https://gemini.google.com/` *(live composer DOM verified 2026-12-29)*
-4. **Microsoft Copilot** — `https://copilot.microsoft.com/` and `https://copilot.com/` *(live cross-origin redirect to `copilot.com` login wall observed 2026-12-29)*
+1. **ChatGPT** — `https://chatgpt.com/`, `https://chat.openai.com/` *(live-verified signed in, Chrome `159.0.8154.113`, 2026-12-29)*
+2. **Claude** — `https://claude.ai/` *(live-verified signed in, Chrome `159.0.8154.113`, 2026-12-29)*
+3. **Google Gemini** — `https://gemini.google.com/` *(live-verified signed in, Chrome `159.0.8154.113`, 2026-12-29)*
+4. **Microsoft Copilot** — `https://copilot.microsoft.com/` and `https://copilot.com/` *(live-verified signed in on `copilot.com`, Chrome `159.0.8154.113`, 2026-12-29; see editor note below)*
 
 **Zero paid subscriptions, zero API keys, zero developer accounts, and no Claude Code or Cursor required.**
 
@@ -33,7 +33,8 @@ One shared security engine (`scanner.js`) runs across all four provider adapters
 - **Personal data (configurable):** Luhn-verified payment card numbers (`BLOCK`) and US SSNs (`ASK`). Contact PII (emails/phones) is **off by default** to minimize noise.
 - **Suspicious URLs & exfiltration:** Single/double URL-decoded credential params, direct IP URLs (excluding loopback), punycode (`xn--`), `javascript:`/`vbscript:`/`data:text/html`, and markdown image beacons.
 - **Prompt-injection & encoding bypasses:** Directives, role delimiters (`<|im_start|>system`, `<<SYS>>`), zero-width/BiDi stripping, NFKC + Cyrillic/Greek homoglyph folding, and bounded base64 decoding.
-- **File attachments (where browser access permits):** Blocks key/credential files (`.env`, `.pem`, `.key`, `id_rsa`, `credentials.json`), warns on risky executables/archives, and locally scans small text files (`<=256 KiB`).
+- **File attachments (where browser access permits):** Blocks key/credential files (`.env`, `.pem`, `.key`, `id_rsa`, `credentials.json`), warns on risky executables/archives, locally scans small text files (`<=256 KiB`), and checks up to **25 files per batch** (warns with `ASK` if more than 25 are dropped at once).
+- **Safe approvals & redaction:** `ASK` verdicts pause submission with Cancel, Redact, or a **15-second single-use** Send-once confirmation (bound to the exact prompt text).
 
 ---
 
@@ -49,15 +50,17 @@ One shared security engine (`scanner.js`) runs across all four provider adapters
 - Protects supported **browser web UIs only**.
 - Does **not** intercept native consumer mobile apps (iOS/Android) or unproxied desktop apps.
 - Does **not** see or control external provider backend inference.
+- Does **not** parse binary attachments (`.pdf`, `.docx`, images) in-browser; sensitive files are blocked by filename/extension.
+- Consumer Microsoft Copilot's rich-text editor (`copilot.com`) blocks automatic deletion of pasted text — the extension highlights it and instructs you to press `Ctrl+A` then `Backspace`/`Delete` before sending.
 - Does **not** guarantee detection of every natural-language prompt injection.
 
 ---
 
-## Automated Tests
+## Automated Tests & Live Verification
 
 ```bash
 cd integrations/browser_extension
 node --test scanner.test.mjs
 ```
 
-All tests validate provider routing, anti-spoofing, simulated DOM adapters across all four providers, shared scanner rules, encoding/Unicode bypasses, attachment checks, sanitized metadata guarantees, MV3 least-privilege boundaries, and `content.js`/`popup.js`/`service_worker.js` safety invariants. Note: **simulated DOM tests do not replace signed-in live browser verification** on login-walled composers (`claude.ai`, `copilot.com`).
+All **19/19** automated tests pass, covering provider routing, anti-spoofing, simulated DOM adapters across all four providers, shared scanner rules, encoding/Unicode bypasses, attachment checks, sanitized metadata guarantees, MV3 least-privilege boundaries, and `content.js`/`popup.js`/`service_worker.js` safety invariants. Signed-in live verification passed in **Chrome `159.0.8154.113`** across all four consumer providers (plus unpacked load verification in **Microsoft Edge**).

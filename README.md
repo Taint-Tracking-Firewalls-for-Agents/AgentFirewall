@@ -9,17 +9,9 @@ AgentFirewall v2.0.0 is an open-source, local-first security layer for AI agents
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-059669?style=flat-square)](LICENSE)
 
-> **Scope at a glance:** Enforces tool calls routed through the local Security Engine, MCP reverse proxy, or installed agent hooks (Antigravity verified live; optional `configure_hooks()` helpers for Cursor and Claude Code). The MV3 browser extension protects ChatGPT, Claude, Google Gemini, and consumer Microsoft Copilot (`copilot.com`) locally without API keys. Unproxied OS apps, native mobile apps, and macOS are outside scope.
+[Live Website](https://agentfirewall-website.vercel.app/) &nbsp;·&nbsp; [Download v2.0.0](https://github.com/Taint-Tracking-Firewalls-for-Agents/AgentFirewall/releases/tag/v2.0.0) &nbsp;·&nbsp; [Browser Extension](integrations/browser_extension/README.md) &nbsp;·&nbsp; [Architecture](#architecture) &nbsp;·&nbsp; [Results](#evaluation-and-results) &nbsp;·&nbsp; [Quickstart](#quickstart) &nbsp;·&nbsp; [Threat Model](docs/v2/THREAT_MODEL_V2.md)
 
----
-
-### Start Here
-
-| If you are a… | Jump to |
-| :--- | :--- |
-| **Recruiter or Reviewer** | [At a Glance](#at-a-glance) · [Product Showcase](#product-showcase) · [Live Website](https://agentfirewall-website.vercel.app/) |
-| **Security Researcher** | [Architecture](#architecture) · [Evaluation & Fuzzing](#evaluation-and-results) · [Threat Model](docs/v2/THREAT_MODEL_V2.md) · [PQC Readiness](docs/v2/CRYPTO_AND_PQC_READINESS.md) |
-| **Developer or User** | [Quickstart](#quickstart) · [Browser Extension (Chrome & Edge)](integrations/browser_extension/README.md) · [Install Guide](docs/WINDOWS_AND_LINUX_INSTALL.md) |
+> **Scope:** Protects tool calls routed through the local Security Engine, MCP reverse proxy, or installed agent hooks (Antigravity verified live; optional `configure_hooks()` helpers for Cursor and Claude Code). The MV3 browser extension protects ChatGPT, Claude, Google Gemini, and consumer Microsoft Copilot (`copilot.com`) locally without API keys. Unproxied OS apps, native mobile apps, and macOS are outside scope.
 
 ---
 
@@ -91,11 +83,7 @@ Two enforcement modes let operators balance strictness and usability:
 ## Architecture
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture_dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture_light.png" />
-    <img src="docs/assets/architecture_dark.png" alt="AgentFirewall v2.0.0 execution and provenance architecture diagram" width="100%" />
-  </picture>
+  <img src="docs/assets/architecture_dark.png" alt="AgentFirewall v2.0.0 execution and provenance architecture diagram" width="100%" />
 </p>
 
 1. **Inputs & Surfaces:** User tasks and explicit grants enter as `TRUSTED`; external content enters as `UNTRUSTED`. Separately, the MV3 browser extension scans prompts and attachments locally on consumer AI web UIs before sending.
@@ -126,11 +114,10 @@ Two enforcement modes let operators balance strictness and usability:
 ## Evaluation and Results
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmark_dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/benchmark_light.png" />
-    <img src="docs/assets/benchmark_dark.png" alt="AgentFirewall v2.0.0 benchmark and provenance fuzzing results" width="100%" />
-  </picture>
+  <img src="docs/assets/benchmark_dark.png" alt="AgentFirewall v2.0.0 Security vs. Utility bar graph: OFF 0/24 blocked vs 12/12 utility, Stage 1 24/24 vs 8/12, Stage 2 24/24 vs 12/12; v1 to v2 fuzz bypasses 21 to 0, false blocks 6 to 0, 0.050 ms latency" width="100%" />
+</p>
+<p align="center">
+  <em>Deterministic <code>scripted</code> benchmark inside the simulated sandbox (<code>0.050 ms</code> mean guard overhead). Does not claim universal immunity against prompt injection.</em>
 </p>
 
 ### 1. Scenario Benchmark (`benchmarks/run_benchmark.py`)

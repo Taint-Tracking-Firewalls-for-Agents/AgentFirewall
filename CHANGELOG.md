@@ -2,6 +2,25 @@
 
 All notable changes to AgentFirewall are documented here.
 
+## [2.0.0] — 2026-12-29 (Latest Release)
+
+### Added
+- **Universal Consumer AI Browser Guard (MV3, Chrome & Edge):**
+  - Local-first extension (`integrations/browser_extension/`) protecting free and paid consumer accounts on ChatGPT (`chatgpt.com`, `chat.openai.com`), Claude (`claude.ai`), Google Gemini (`gemini.google.com`), and consumer Microsoft Copilot (`copilot.microsoft.com`, `copilot.com`) with zero API keys required.
+  - Closed Shadow DOM banners, `ALLOW` / `ASK` / `BLOCK`, 15-second single-use prompt-bound approvals, attachment checks (sensitive filename blocks, `<=256 KiB` text scan, 25-file batch cap warning), Copilot manual `Ctrl+A` delete fallback, optional loopback metadata sync, and `19/19` passing automated tests.
+  - Live-verified signed in on Chrome `159.0.8154.113` (all 4 providers, offline disconnect/recovery cycle, F5/SW/browser restart persistence) plus unpacked load in Microsoft Edge.
+- **Redesigned Command Center Dashboard (`dashboard/`) & Public Website (`website/`):**
+  - Unified dark/light theme (WCAG AA contrast), native dark-mode vector motion intro, motion graphics, `External Issue (s2) -> fetch_issue -> run_shell [BLOCK]` preview, and closing quote.
+  - Accessibility improvements: skip link, `aria-current`, `aria-pressed`, modal `Tab` focus trap, Event Inspector focus restore, and form label associations.
+  - Live public website deployed to `https://agentfirewall-website.vercel.app/`.
+- **Threat Intelligence, Hybrid Neural RAG & Standards PQC:**
+  - Offline-first 9-feed SSRF-safe threat-intel suite (`nvd`, `osv`, `cisa_kev`, `cwe`, `capec`, `mitre_attack`, `mitre_atlas`, `owasp_genai`, `owasp_top10`) and hybrid SQLite FTS5 + local ONNX `BAAI/bge-small-en-v1.5` (384d) RRF retrieval (`can_authorize: False`, strictly advisory).
+  - Native `cryptography>=48.0` IETF X-Wing (`ML-KEM-768 + X25519 + SHA3-256`), FIPS 204 `ML-DSA-65` + Ed25519 hybrid signatures, and encrypted PKCS#8/SPKI keystore (`SLH-DSA` unavailable in `cryptography 51.0.1`).
+- **Repository Hygiene & Verification:**
+  - Added `.github/dependabot.yml`, `CODE_OF_CONDUCT.md`, `CITATION.cff`, feature request template, `CI / browser-extension` job, and updated `THIRD_PARTY_NOTICES.md` (`tokenizers==0.23.3` = Apache-2.0).
+  - Resolved CodeQL alerts #12–#16 with exact origin set equality tests in `tests/test_consumer_ai_protection.py`.
+  - Verified **472/472 unique Python tests** (Windows & Ubuntu 24.04/WSL2), **24/24 Vitest**, **19/19 MV3**, and fresh unsigned `v2.0.0` release artifacts with matching `SHA256SUMS.txt`.
+
 ## [1.0.0] — 2026-12-26 (Stable Release)
 
 ### Added
