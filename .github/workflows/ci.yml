@@ -148,3 +148,26 @@ jobs:
 
       - name: Build website
         run: npm run build
+
+  browser-extension:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: integrations/browser_extension
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate MV3 extension syntax
+        run: |
+          for f in scanner.js providers.js content.js popup.js service_worker.js; do
+            node --check "$f"
+          done
+
+      - name: Run MV3 extension tests
+        run: node --test scanner.test.mjs

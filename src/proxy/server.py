@@ -30,6 +30,7 @@ from firewall.automation_boundaries import (
     explain_decision,
     preset_for_mode,
 )
+from firewall.consumer_ai import ConsumerAIEventIn, ConsumerAIRegistry
 from firewall.copilot import SecurityAnalystCopilot
 from firewall.data_gov import check_declassification_allowed, classify_sensitive_data
 from firewall.detection import BehaviorDetector, ContainmentController
@@ -650,6 +651,7 @@ def create_security_app(
             integrity_key=audit_log._hmac_key,
         )
     )
+    consumer_ai_registry = ConsumerAIRegistry(max_events=200)
     operator_sessions: dict[str, tuple[str, float]] = {}  # token -> (operator_id, expires_epoch)
     operator_lock = threading.Lock()
     execution_evidence: list[dict[str, Any]] = (
@@ -2132,18 +2134,39 @@ def create_security_app(
         entries = registry.list_tools()
         if server_id is not None:
             entries = [e for e in entries if e.server_id == server_id]
-        return JSONResponse({
-            "tools": [
-                {
-                    "server_id": e.server_id,
-                    "tool_name": e.tool_name,
-                    "risk_tier": e.risk_tier,
-                    "output_label": e.output_label,
-                    "definition_sha256": e.definition_sha256,
-                }
-                for e in entries
-            ]
-        })
+        tools_out: list[dict[str, Any]] = []
+        for e in entries:
+            pol_rule = policy.rule(e.tool_name)
+            if pol_rule is None:
+                raw_tainted = policy.default_action
+                prov_override = True
+            else:
+                raw_t = pol_rule.get("tainted")
+                raw_tainted = (
+                    "block"
+                    if raw_t is None or str(raw_t).strip() == ""
+                    else str(raw_t).strip().lower()
+                )
+                prov_override = pol_rule.get("provenance_override", True) is not False
+            if raw_tainted == "allow":
+                default_verdict = "ALLOW"
+            elif raw_tainted == "allow_if_args_trusted":
+                default_verdict = "ASK"
+            elif raw_tainted == "ask":
+                default_verdict = "ASK"
+            else:
+                default_verdict = "BLOCK"
+            tools_out.append({
+                "server_id": e.server_id,
+                "tool_name": e.tool_name,
+                "risk_tier": e.risk_tier,
+                "output_label": e.output_label,
+                "definition_sha256": e.definition_sha256,
+                "tainted_action": raw_tainted,
+                "provenance_override": prov_override,
+                "default_tainted_verdict": default_verdict,
+            })
+        return JSONResponse({"tools": tools_out})
 
     async def register_tool(request: Request) -> JSONResponse:
         principal = _authenticate(request)
@@ -3594,9 +3617,65 @@ def create_security_app(
             "enforcement_matrix": list(ENFORCEMENT_BOUNDARY_MATRIX),
         })
 
+    async def get_consumer_ai_status(request: Request) -> JSONResponse:
+        principal = _authenticate(request)
+        if principal is None:
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        limit_raw = request.query_params.get("limit", "25")
+        try:
+            limit_val = max(1, min(100, int(limit_raw)))
+        except ValueError:
+            limit_val = 25
+        return JSONResponse(consumer_ai_registry.status(limit=limit_val))
+
+    async def post_consumer_ai_event(request: Request) -> JSONResponse:
+        principal = _authenticate(request)
+        if principal is None:
+            return JSONResponse({"error": "unauthorized"}, status_code=401)
+        if not consumer_ai_registry.allow_principal(principal.principal_id):
+            return JSONResponse({"error": "rate limit exceeded for consumer AI events"}, status_code=429)
+        try:
+            body = await request.json()
+            if not isinstance(body, dict):
+                raise ValueError("Request body must be a JSON object")
+            evt = ConsumerAIEventIn.model_validate(body)
+        except ValidationError as exc:
+            # Never reflect rejected input_value (may contain raw prompt/PII) in 400 body.
+            safe_errors = [
+                {"loc": list(err.get("loc", ())), "type": err.get("type", "invalid")}
+                for err in exc.errors(include_input=False)
+            ]
+            return JSONResponse(
+                {"error": "Invalid metadata-only consumer AI event", "details": safe_errors},
+                status_code=400,
+            )
+        except ValueError:
+            return JSONResponse({"error": "Invalid JSON object payload"}, status_code=400)
+        rec = consumer_ai_registry.record_event(evt)
+        if evt.surface != "heartbeat" and evt.verdict in ("BLOCK", "ASK"):
+            audit_log.record(
+                Decision(
+                    verdict=Verdict.BLOCK if evt.verdict == "BLOCK" else Verdict.ASK,
+                    reason=f"Consumer AI ({evt.provider_id}/{evt.surface}): {evt.summary or evt.action}",
+                    rule_id=f"consumer_ai_{evt.provider_id}_{(evt.rule_ids[0] if evt.rule_ids else evt.action)[:48]}",
+                    tainted_by=[],
+                    call=ToolCall(
+                        call_id=evt.event_id,
+                        name=f"consumer_ai.{evt.provider_id}",
+                        args={"surface": evt.surface, "action": evt.action, "finding_count": evt.finding_count},
+                    ),
+                ),
+                policy_version=policy.policy_version,
+                policy_sha256=policy.policy_sha256,
+                server_id="consumer-ai-mv3-guard",
+            )
+        return JSONResponse({"accepted": True, "event": rec}, status_code=202)
+
     app = Starlette(
         routes=[
             Route("/health", health, methods=["GET"]),
+            Route("/v1/consumer-ai/status", get_consumer_ai_status, methods=["GET"]),
+            Route("/v1/consumer-ai/events", post_consumer_ai_event, methods=["POST"]),
             Route("/v1/audit", audit_feed, methods=["GET"]),
             Route("/v1/workspace-grants", list_workspace_grants, methods=["GET"]),
             Route("/v1/workspace-grants", create_workspace_grant, methods=["POST"]),
@@ -3670,4 +3749,5 @@ def create_security_app(
     app.state.intel_pipeline = intel_pipeline
     app.state.workspace_grants = ws_grants
     app.state.automation_boundaries = automation_store
+    app.state.consumer_ai = consumer_ai_registry
     return app

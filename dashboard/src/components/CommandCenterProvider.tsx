@@ -15,6 +15,7 @@ interface CommandCenterContextValue {
   overview: OverviewPayload | null;
   loading: boolean;
   refreshError: string | null;
+  lastSyncedAt: Date | null;
   refresh: () => Promise<void>;
   loginOperator: (operatorId: string) => Promise<{ ok: boolean; error?: string }>;
   logoutOperator: () => Promise<void>;
@@ -29,17 +30,19 @@ interface CommandCenterContextValue {
 }
 
 const CommandCenterContext = createContext<CommandCenterContextValue | null>(null);
+const POLL_INTERVAL_MS = 10_000;
 
 export function CommandCenterProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeMode>("light");
+  const [theme, setThemeState] = useState<ThemeMode>("dark");
   const [dataMode, setDataMode] = useState<DataMode>("live");
   const [overview, setOverview] = useState<OverviewPayload | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
 
   useEffect(() => {
     const saved = typeof window !== "undefined" ? window.localStorage.getItem("afw_theme") : null;
-    const initial: ThemeMode = saved === "dark" ? "dark" : "light";
+    const initial: ThemeMode = saved === "light" ? "light" : "dark";
     setThemeState(initial);
     document.documentElement.setAttribute("data-theme", initial);
   }, []);
@@ -68,6 +71,7 @@ export function CommandCenterProvider({ children }: { children: React.ReactNode 
       }
       const data = (await res.json()) as OverviewPayload;
       setOverview(data);
+      setLastSyncedAt(new Date());
     } catch (err) {
       setRefreshError(err instanceof Error ? err.message : "Failed to load overview");
     } finally {
@@ -78,6 +82,42 @@ export function CommandCenterProvider({ children }: { children: React.ReactNode 
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // Pause-aware live polling every 10s when tab is visible in live mode
+  useEffect(() => {
+    if (dataMode !== "live") return;
+    let timer: number | null = null;
+
+    const start = () => {
+      if (timer !== null) return;
+      timer = window.setInterval(() => {
+        if (!document.hidden) {
+          void refresh();
+        }
+      }, POLL_INTERVAL_MS);
+    };
+    const stop = () => {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+    };
+    const onVisibility = () => {
+      if (document.hidden) {
+        stop();
+      } else {
+        void refresh();
+        start();
+      }
+    };
+
+    if (!document.hidden) start();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [dataMode, refresh]);
 
   const loginOperator = useCallback(
     async (operatorId: string) => {
@@ -176,6 +216,7 @@ export function CommandCenterProvider({ children }: { children: React.ReactNode 
         overview,
         loading,
         refreshError,
+        lastSyncedAt,
         refresh,
         loginOperator,
         logoutOperator,

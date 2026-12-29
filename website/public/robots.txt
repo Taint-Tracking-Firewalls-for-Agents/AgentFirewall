@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://agentfirewall-website.vercel.app/sitemap.xml

@@ -28,8 +28,11 @@ See [DATA_PRIVACY_INVENTORY.md](../DATA_PRIVACY_INVENTORY.md) for the complete f
   - **OSV** (POST query sending package ecosystem, name, and version only)
   - **CISA KEV** (Known Exploited Vulnerabilities catalog)
   - **CWE** (Common Weakness Enumeration)
+  - **CAPEC** (Common Attack Pattern Enumeration and Classification)
   - **MITRE ATT&CK** and **MITRE ATLAS**
-  - **OWASP GenAI**
+  - **OWASP GenAI** and **OWASP Top 10:2025**
+- **Local Neural Embedding Model (Opt-In `rag` extra):** When `fastembed` is installed and neural mode runs for the first time, the quantized `BAAI/bge-small-en-v1.5` ONNX model is downloaded once from Hugging Face Hub into the local cache. All subsequent embeddings and queries run **100% locally** with zero prompt upload. External `/embeddings` APIs are disabled unless explicitly opted in with `allow_external_egress=True`.
+- **Consumer AI MV3 Browser Extension (`integrations/browser_extension/`):** Scans prompts, pastes, URLs, encodings, and browser-accessible text attachments **100% locally** in your browser. Stores only toggles, privacy preferences, counters, DOM compatibility health, and sanitized metadata events (zero raw prompts, secrets, files, or browsing history). Optional loopback sync (`http://127.0.0.1:<port>` or `http://localhost:<port>`) sends sanitized metadata only when explicitly enabled, keeping the bearer token in `chrome.storage.session` (`TRUSTED_CONTEXTS`).
 - **LLM Providers:** If you configure an API key and invoke an LLM agent or optional planner, prompts/data sent to that provider leave your machine and are governed by that provider's own privacy policy.
 - **Email / External MCP Servers:** Only contacted if you explicitly configure and enable them.
 

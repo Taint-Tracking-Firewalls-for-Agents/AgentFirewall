@@ -27,6 +27,9 @@ export interface RegisteredTool {
   risk_tier: string;
   output_label: string;
   definition_sha256: string;
+  tainted_action?: string;
+  provenance_override?: boolean;
+  default_tainted_verdict?: Verdict | string;
 }
 
 export interface AuditEvent {
@@ -142,6 +145,18 @@ export interface IntelStatus {
     total_docs: number;
     tracked_cves: number;
     tracked_pkg_ranges: number;
+    backend?: string;
+    model_name?: string;
+    model_version?: string;
+    dim?: number;
+    is_neural?: boolean;
+    local_only?: boolean;
+    indexed_vectors?: number;
+    fts5_enabled?: boolean;
+    indexing_state?: string;
+    migration_required?: boolean;
+    corrupted_vectors_dropped?: number;
+    fallback_reason?: string | null;
   };
   feeds: Array<{
     feed: string;

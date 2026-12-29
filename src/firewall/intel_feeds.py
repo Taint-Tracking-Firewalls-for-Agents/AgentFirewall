@@ -29,9 +29,11 @@ DEFAULT_FEED_URLS: dict[str, str] = {
     "nvd": "https://services.nvd.nist.gov/rest/json/cves/2.0?resultsPerPage=20",
     "osv": "https://api.osv.dev/v1/query",
     "cwe": "https://cwe-api.mitre.org/api/v1/cwe/weakness/74,79,89,94,502,918",
+    "capec": "https://raw.githubusercontent.com/mitre/cti/master/capec/2.1/stix-capec.json",
     "mitre_attack": "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/enterprise-attack/enterprise-attack.json",
     "mitre_atlas": "https://raw.githubusercontent.com/mitre-atlas/atlas-data/main/dist/ATLAS-latest.yaml",
     "owasp_genai": "https://raw.githubusercontent.com/GenAI-Security-Project/GenAI-LLM-Top10/main/2026/README.md",
+    "owasp_top10": "https://raw.githubusercontent.com/OWASP/Top10/master/2025/docs/en/index.md",
 }
 
 ALLOWED_FEED_HOSTS: dict[str, frozenset[str]] = {
@@ -39,16 +41,20 @@ ALLOWED_FEED_HOSTS: dict[str, frozenset[str]] = {
     "nvd": frozenset({"services.nvd.nist.gov"}),
     "osv": frozenset({"api.osv.dev"}),
     "cwe": frozenset({"cwe-api.mitre.org"}),
+    "capec": frozenset({"raw.githubusercontent.com"}),
     "mitre_attack": frozenset({"raw.githubusercontent.com"}),
     "mitre_atlas": frozenset({"raw.githubusercontent.com"}),
     "owasp_genai": frozenset({"raw.githubusercontent.com"}),
+    "owasp_top10": frozenset({"raw.githubusercontent.com"}),
 }
 
 ALLOWED_REFERENCE_HOSTS: dict[str, frozenset[str]] = {
     "cwe": frozenset({"cwe.mitre.org"}),
+    "capec": frozenset({"capec.mitre.org"}),
     "mitre_attack": frozenset({"attack.mitre.org"}),
     "mitre_atlas": frozenset({"atlas.mitre.org"}),
     "owasp_genai": frozenset({"raw.githubusercontent.com"}),
+    "owasp_top10": frozenset({"raw.githubusercontent.com", "owasp.org"}),
 }
 
 _ALL_ALLOWED_FEED_HOSTS: frozenset[str] = frozenset().union(*ALLOWED_FEED_HOSTS.values())
@@ -57,6 +63,7 @@ _ATLAS_ID_RE = re.compile(r"^[A-Za-z0-9._\-]{2,40}$")
 _OSV_VALID_ECOSYSTEM_RE = re.compile(r"^[A-Za-z0-9._+\-/ ]{2,40}$")
 _OSV_COMMIT_RE = re.compile(r"^[0-9a-fA-F]{7,64}$")
 _OWASP_LLM_LINE_RE = re.compile(r"\b(LLM\d{2})(?::\d{4})?\s*[:\-–]\s*([^\n\r|]+)")
+_OWASP_WEB_LINE_RE = re.compile(r"\[(A\d{2}:\d{4})\s*[-–:]\s*([^\]]+)\]")
 _ATLAS_SYMLINK_RE = re.compile(r"^[A-Za-z0-9._/\-]+\.ya?ml$")
 _HTTPS_ONLY = frozenset({"https"})
 _PORT_443_ONLY = frozenset({443})
@@ -521,6 +528,60 @@ def normalize_feed_records(feed_name: str, payload: dict[str, Any] | str) -> lis
                 "tags": ["cwe", "weakness"],
                 "source_uri": source_uri,
             })
+    elif norm == "capec" and isinstance(payload, dict):
+        for obj in payload.get("objects", []):
+            if not isinstance(obj, dict) or obj.get("type") != "attack-pattern":
+                continue
+            ext_id = ""
+            ext_url = ""
+            for ref in obj.get("external_references", ()):
+                if isinstance(ref, dict) and ref.get("source_name") == "capec" and ref.get("external_id"):
+                    ext_id = str(ref["external_id"]).strip()
+                    ext_url = str(ref.get("url") or "").strip()
+                    break
+            if not ext_id:
+                continue
+            safe_ext_url = (
+                ext_url
+                if ext_url
+                and validate_reference_url(
+                    ext_url,
+                    allowed_hosts=ALLOWED_REFERENCE_HOSTS["capec"],
+                    required_path_prefix="/data/definitions/",
+                )
+                else f"capec://{urllib.parse.quote(ext_id, safe='.')}"
+            )
+            records.append({
+                "id": ext_id,
+                "title": str(obj.get("name") or ext_id),
+                "description": str(obj.get("description") or "")[:1200],
+                "cve_ids": [],
+                "tags": ["capec", "attack_pattern"],
+                "source_uri": safe_ext_url,
+            })
+            if len(records) >= 100:
+                break
+    elif norm == "owasp_top10":
+        if isinstance(payload, str):
+            seen_w: set[str] = set()
+            for m in _OWASP_WEB_LINE_RE.finditer(payload):
+                aid = m.group(1).upper()
+                if aid in seen_w:
+                    continue
+                seen_w.add(aid)
+                title = m.group(2).strip(" *`#")
+                records.append({
+                    "id": aid,
+                    "title": f"{aid} - {title}",
+                    "description": f"OWASP Top 10 web application security risk: {title}",
+                    "cve_ids": [],
+                    "tags": ["owasp_top10", "web_security"],
+                    "source_uri": DEFAULT_FEED_URLS["owasp_top10"],
+                })
+        elif isinstance(payload, dict):
+            for item in payload.get("records", payload.get("items", []))[:100]:
+                if isinstance(item, dict) and item.get("id") and item.get("title"):
+                    records.append(item)
     elif norm == "mitre_attack" and isinstance(payload, dict):
         for obj in payload.get("objects", []):
             if not isinstance(obj, dict) or obj.get("type") != "attack-pattern":

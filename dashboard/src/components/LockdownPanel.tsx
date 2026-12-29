@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useCommandCenter } from "@/components/CommandCenterProvider";
-import { SecurityBadge } from "@/components/SecurityBadge";
+import { HealthPill } from "@/components/StatusBadges";
 
 interface LockdownHistoryEntry {
   phase: string;
@@ -92,29 +92,32 @@ export function LockdownPanel() {
   };
 
   const phase = status?.phase || "UNVERIFIED";
-  const badgeLabel = status?.engaged ? "BLOCK" : phase === "RECOVERED" || phase === "NORMAL" ? "ALLOW" : "UNVERIFIED";
+  const pillState = status?.engaged
+    ? "offline"
+    : phase === "RECOVERED" || phase === "NORMAL"
+      ? "online"
+      : "warn";
 
   return (
     <section
-      className="afw-panel p-4 space-y-3"
+      className="afw-panel p-4 lg:p-5 space-y-3"
       aria-labelledby="lockdown-panel-heading"
       aria-busy={busy}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 id="lockdown-panel-heading" className="font-display font-bold text-xl uppercase">Emergency Lockdown &amp; Recovery</h2>
-          <p className="text-[11px]" style={{ color: "var(--muted)" }}>
-            Authoritative backend state machine. Recovery verifies audit, policy, registry, and state integrity server-side (never trusts client claims).
+          <h2 id="lockdown-panel-heading" className="text-lg font-bold tracking-tight">
+            Emergency Lockdown &amp; Recovery
+          </h2>
+          <p className="text-[12px]" style={{ color: "var(--muted)" }}>
+            Authoritative backend state machine. Recovery verifies audit, policy, registry, and state integrity server-side.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <SecurityBadge label={badgeLabel} />
-          <span className="text-[11px] font-bold uppercase">{phase}</span>
-        </div>
+        <HealthPill state={pillState} label={phase} />
       </div>
 
       {status?.engaged && (
-        <div className="afw-panel-alt p-3 text-[11px] space-y-1">
+        <div className="afw-panel-alt p-3 text-[12px] space-y-1">
           <div>
             <strong>Incident ID:</strong> <code>{status.incident_id || "—"}</code> · <strong>By:</strong> {status.engaged_by || "system"}
           </div>
@@ -125,17 +128,17 @@ export function LockdownPanel() {
       )}
 
       {message && (
-        <div className="afw-panel-alt p-2.5 text-[11px]" role="status" aria-live="polite">
+        <div className="afw-panel-alt p-2.5 text-[12px]" role="status" aria-live="polite">
           {message}
         </div>
       )}
 
       {checks && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px]">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
           {Object.entries(checks).map(([k, ok]) => (
             <div key={k} className="afw-panel-alt p-2 flex items-center justify-between gap-2">
-              <span className="truncate">{k}</span>
-              <SecurityBadge label={ok ? "ALLOW" : "BLOCK"} />
+              <span className="truncate font-mono">{k}</span>
+              <HealthPill state={ok ? "online" : "offline"} label={ok ? "PASS" : "FAIL"} />
             </div>
           ))}
         </div>
@@ -146,8 +149,7 @@ export function LockdownPanel() {
           type="button"
           disabled={busy}
           onClick={() => void handleAction("engage", "SUSPECTED")}
-          className="px-3 py-1.5 text-[11px] font-bold uppercase border cursor-pointer disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{ borderColor: "var(--line-strong)" }}
+          className="afw-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer disabled:opacity-50"
         >
           Flag Suspected
         </button>
@@ -155,8 +157,12 @@ export function LockdownPanel() {
           type="button"
           disabled={busy}
           onClick={() => void handleAction("engage", "LOCKDOWN")}
-          className="px-3 py-1.5 text-[11px] font-bold uppercase border cursor-pointer disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{ borderColor: "var(--danger, #b91c1c)", color: "var(--danger, #b91c1c)" }}
+          className="px-3 py-1.5 rounded-lg text-[12px] font-semibold border cursor-pointer disabled:opacity-50"
+          style={{
+            borderColor: "var(--sec-block)",
+            color: "var(--sec-block)",
+            backgroundColor: "var(--sec-block-soft)",
+          }}
         >
           Engage Lockdown
         </button>
@@ -164,8 +170,7 @@ export function LockdownPanel() {
           type="button"
           disabled={busy || !status?.engaged}
           onClick={() => void handleAction("recover")}
-          className="px-3 py-1.5 text-[11px] font-bold uppercase border cursor-pointer disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{ borderColor: "var(--line-strong)" }}
+          className="afw-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer disabled:opacity-50"
         >
           Run Verified Recovery
         </button>
@@ -173,26 +178,25 @@ export function LockdownPanel() {
           type="button"
           disabled={busy}
           onClick={() => void refresh()}
-          className="px-3 py-1.5 text-[11px] uppercase border cursor-pointer disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{ borderColor: "var(--line)" }}
+          className="afw-btn-secondary px-3 py-1.5 text-[12px] cursor-pointer disabled:opacity-50"
         >
           Refresh
         </button>
       </div>
 
       {status?.history && status.history.length > 0 && (
-        <div className="space-y-1 pt-1">
-          <div className="text-[10px] font-bold uppercase" style={{ color: "var(--muted)" }}>
+        <div className="space-y-1.5 pt-1">
+          <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--muted)" }}>
             Recent Transitions
           </div>
-          <div className="space-y-1 text-[10px]">
+          <div className="space-y-1 text-[11px]">
             {status.history.slice(-5).reverse().map((h, idx) => (
-              <div key={`${h.at}-${idx}`} className="afw-panel-alt px-2.5 py-1.5 flex flex-wrap justify-between gap-2">
+              <div key={`${h.at}-${idx}`} className="afw-panel-alt px-3 py-1.5 flex flex-wrap justify-between gap-2">
                 <span>
                   <strong>{h.phase}</strong> ({h.actor}) — {h.reason}
                   {h.incident_id ? ` [${h.incident_id}]` : ""}
                 </span>
-                <span style={{ color: "var(--muted)" }}>{h.at}</span>
+                <span className="font-mono" style={{ color: "var(--muted)" }}>{h.at}</span>
               </div>
             ))}
           </div>

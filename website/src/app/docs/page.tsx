@@ -1,47 +1,149 @@
+import Link from "next/link";
+
+const RELEASE_URL =
+  "https://github.com/Taint-Tracking-Firewalls-for-Agents/AgentFirewall/releases/tag/v2.0.0";
+
 export default function DocsPage() {
   return (
     <div className="space-y-8 max-w-4xl">
-      <div>
-        <h1 className="font-display font-black text-4xl lg:text-5xl uppercase">Documentation</h1>
-        <p className="text-[12px] mt-1" style={{ color: "var(--muted)" }}>
-          Local installation, first-run setup, MCP wrapping, policies, approvals, and troubleshooting.
+      <div className="space-y-2 afw-rise">
+        <h1 className="font-display font-extrabold text-4xl tracking-tight">Quick Setup Guide</h1>
+        <p className="text-[14px]" style={{ color: "var(--muted)" }}>
+          Pick the option that fits you — everyday AI chats, developer MCP agents, or the standalone Windows app.
         </p>
       </div>
 
-      {[
-        {
-          title: "1. Installation & First-Run Setup",
-          code: `pip install -e .\nagentfirewall init\nagentfirewall doctor`,
-          body: "Creates ~/.agentfirewall/ with distinct cryptographically generated secrets (config.env), default policy.yaml, and SQLite databases. Existing secrets are never overwritten without --force-rotate-secrets.",
-        },
-        {
-          title: "2. Starting the Security Engine",
-          code: `agentfirewall engine --production`,
-          body: "Runs the authenticated Starlette engine bound to 127.0.0.1:8080 by default. Distinct strong runtime/admin tokens are required in production mode.",
-        },
-        {
-          title: "3. MCP Integration & Rollback",
-          code: `agentfirewall wrap --dry-run\nagentfirewall wrap --config .mcp.json --yes\nagentfirewall wrap --config .mcp.json --rollback`,
-          body: "Safely wraps supported stdio MCP client configs ('mcpServers' JSON format) after creating a timestamped backup. Install agentfirewall in the Python environment referenced by the generated proxy-stdio command. Remote HTTP/SSE servers are flagged and left untouched.",
-        },
-        {
-          title: "4. Local Command Center Dashboard",
-          code: `cd dashboard\ncp .env.example .env.local\nnpm install && npm run dev`,
-          body: "Connects to the local engine exclusively through server-side Next.js BFF API routes. Engine bearer tokens never reach browser JavaScript or localStorage.",
-        },
-        {
-          title: "5. Honest Limitations",
-          body: "Direct unwrapped SDK calls and OS sockets outside proxy/container egress rules are not intercepted. Installing AgentFirewall alone does not protect an agent until traffic is routed through the proxy and verified via `agentfirewall status`.",
-        },
-      ].map((sec) => (
-        <section key={sec.title} className="afw-card p-5 space-y-2.5 text-[12px]">
-          <h2 className="font-display font-bold text-2xl uppercase">{sec.title}</h2>
-          <p style={{ color: "var(--muted)" }}>{sec.body}</p>
-          {sec.code && (
-            <pre className="afw-alt p-3 overflow-x-auto text-[11px]">{sec.code}</pre>
-          )}
+      {/* Quick jump pills */}
+      <div className="flex flex-wrap gap-2 text-[12px] afw-rise afw-delay-1">
+        <a href="#browser-extension" className="px-3 py-1.5 rounded-full border font-semibold hover:opacity-90" style={{ borderColor: "var(--accent)", color: "var(--accent)", backgroundColor: "var(--panel)" }}>
+          Option 1 · Browser Extension (Easiest)
+        </a>
+        <a href="#python-cli" className="px-3 py-1.5 rounded-full border hover:opacity-90" style={{ borderColor: "var(--line-strong)", backgroundColor: "var(--panel)" }}>
+          Option 2 · Python CLI &amp; MCP
+        </a>
+        <a href="#windows-exe" className="px-3 py-1.5 rounded-full border hover:opacity-90" style={{ borderColor: "var(--line-strong)", backgroundColor: "var(--panel)" }}>
+          Option 3 · Windows EXE
+        </a>
+        <a href="#limits" className="px-3 py-1.5 rounded-full border hover:opacity-90" style={{ borderColor: "var(--line-strong)", backgroundColor: "var(--panel)" }}>
+          Limits &amp; Privacy
+        </a>
+      </div>
+
+      {/* Option 1: Browser Extension */}
+      <section id="browser-extension" className="afw-card p-6 space-y-4 text-[13px] scroll-mt-24">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xl font-bold">Option 1 — Browser Extension (Chrome &amp; Microsoft Edge)</h2>
+          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border" style={{ borderColor: "var(--sec-allow)", color: "var(--sec-allow)", backgroundColor: "var(--sec-allow-soft)" }}>
+            No coding · No API keys
+          </span>
+        </div>
+        <p style={{ color: "var(--muted)" }}>
+          Protects free and paid web accounts on <strong>ChatGPT</strong>, <strong>Claude</strong>, <strong>Google Gemini</strong>, and consumer <strong>Microsoft Copilot</strong> (<code>copilot.com</code>). Everything runs 100% locally in your browser.
+        </p>
+
+        <ol className="space-y-3 list-decimal list-inside">
+          <li>
+            <strong>Open Extensions Manager:</strong>
+            <div className="mt-1.5 flex flex-wrap gap-2 text-[12px]">
+              <code className="afw-alt px-2.5 py-1">chrome://extensions/</code>
+              <span style={{ color: "var(--muted)" }}>or in Edge:</span>
+              <code className="afw-alt px-2.5 py-1">edge://extensions/</code>
+            </div>
+          </li>
+          <li>
+            <strong>Turn on Developer mode</strong> (top-right in Chrome, left sidebar in Edge).
+          </li>
+          <li>
+            <strong>Click Load unpacked</strong> and choose the folder:
+            <pre className="afw-alt mt-1.5 p-3 overflow-x-auto text-[12px]">integrations/browser_extension</pre>
+          </li>
+          <li>
+            <strong>Open any supported AI chat.</strong> Click the AgentFirewall icon — it shows <strong>Protected</strong>. No sign-in or API key required.
+          </li>
+        </ol>
+
+        <div className="afw-alt p-3.5 text-[12px] space-y-1" style={{ color: "var(--muted)" }}>
+          <div><strong style={{ color: "var(--ink)" }}>What it catches:</strong> API keys, private keys, Luhn payment cards, SSNs, risky URLs, prompt injections, and credential files (<code>.env</code>, <code>.pem</code>, <code>.key</code>).</div>
+          <div><strong style={{ color: "var(--ink)" }}>Honest limits:</strong> Tested live on Chrome <code>159.0.8154.113</code> (Edge unpacked load verified). Binary files (<code>.pdf</code>, <code>.docx</code>, images, <code>.bin</code>) are not parsed inside the browser, and Microsoft Copilot&apos;s rich-text editor requires pressing <code>Ctrl+A</code> → <code>Backspace</code> for manual removal.</div>
+        </div>
+      </section>
+
+      {/* Option 2: Python CLI & MCP Proxy */}
+      <section id="python-cli" className="afw-card p-6 space-y-4 text-[13px] scroll-mt-24">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xl font-bold">Option 2 — Python CLI &amp; MCP Proxy (Developers)</h2>
+          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border" style={{ borderColor: "var(--sec-trust)", color: "var(--sec-trust)", backgroundColor: "var(--sec-trust-soft)" }}>
+            Python 3.11+ · Win &amp; Linux
+          </span>
+        </div>
+
+        <div className="space-y-3">
+          <div>
+            <div className="font-semibold mb-1">1. Install &amp; initialize local secrets</div>
+            <pre className="afw-alt p-3 overflow-x-auto text-[12px]">{`pip install agentfirewall
+agentfirewall init
+agentfirewall doctor`}</pre>
+          </div>
+          <div>
+            <div className="font-semibold mb-1">2. Start the Security Engine (localhost only)</div>
+            <pre className="afw-alt p-3 overflow-x-auto text-[12px]">{`agentfirewall engine --production`}</pre>
+          </div>
+          <div>
+            <div className="font-semibold mb-1">3. Wrap your stdio MCP server config</div>
+            <pre className="afw-alt p-3 overflow-x-auto text-[12px]">{`agentfirewall wrap --dry-run
+agentfirewall wrap --config .mcp.json --yes
+agentfirewall status`}</pre>
+            <p className="text-[12px] mt-1" style={{ color: "var(--muted)" }}>
+              Want to undo? Run <code>agentfirewall wrap --config .mcp.json --rollback</code>.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Option 3: Windows EXE */}
+      <section id="windows-exe" className="afw-card p-6 space-y-3 text-[13px] scroll-mt-24">
+        <h2 className="text-xl font-bold">Option 3 — Standalone Windows App</h2>
+        <p style={{ color: "var(--muted)" }}>
+          Download <code>agentfirewall.exe</code>, Python wheel, sdist, and <code>SHA256SUMS.txt</code> from{" "}
+          <a href={RELEASE_URL} target="_blank" rel="noreferrer" className="underline font-semibold" style={{ color: "var(--sec-trust)" }}>
+            GitHub Releases v2.0.0
+          </a>
+          . The EXE is currently <strong>unsigned</strong> (no Microsoft Authenticode signature yet) — verify its checksum before running:
+        </p>
+        <pre className="afw-alt p-3 overflow-x-auto text-[12px]">{`Get-FileHash -Algorithm SHA256 agentfirewall.exe
+.\\agentfirewall.exe self-test`}</pre>
+      </section>
+
+      {/* Optional extras */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <section className="afw-card p-5 space-y-2.5 text-[12px]">
+          <h3 className="text-[15px] font-bold">Local Command Center Dashboard</h3>
+          <p style={{ color: "var(--muted)" }}>Connects to the engine strictly through server-side Next.js API routes (no tokens in browser JS).</p>
+          <pre className="afw-alt p-3 overflow-x-auto">{`cd dashboard
+cp .env.example .env.local
+npm install && npm run dev`}</pre>
         </section>
-      ))}
+
+        <section className="afw-card p-5 space-y-2.5 text-[12px]">
+          <h3 className="text-[15px] font-bold">Optional Threat Intel (9 Feeds)</h3>
+          <p style={{ color: "var(--muted)" }}>Offline-first and advisory-only — never overrides deterministic <strong>ALLOW / ASK / BLOCK</strong>.</p>
+          <pre className="afw-alt p-3 overflow-x-auto">{`agentfirewall intel-sync --dry-run
+agentfirewall intel-health`}</pre>
+        </section>
+      </div>
+
+      {/* Honest limits */}
+      <section id="limits" className="afw-card p-6 space-y-2 text-[13px] scroll-mt-24">
+        <h2 className="text-xl font-bold">Honest Boundaries &amp; Limits</h2>
+        <ul className="list-disc list-inside space-y-1 text-[12px]" style={{ color: "var(--muted)" }}>
+          <li>Installing alone does <strong>not</strong> protect an agent — route traffic through the proxy and verify with <code>agentfirewall status</code>.</li>
+          <li>Unwrapped SDK calls, native mobile apps, enterprise M365 Copilot, GitHub Copilot IDE extensions, and provider backend inference are outside scope.</li>
+          <li>Supported platforms: <strong>Windows 10/11 x64</strong> and <strong>Ubuntu 24.04 / WSL2</strong>. macOS is not supported.</li>
+        </ul>
+        <p className="text-[12px] pt-1" style={{ color: "var(--muted)" }}>
+          Want to see how taint tracking blocks attacks safely? <Link href="/demo" className="underline font-semibold" style={{ color: "var(--sec-trust)" }}>Try the Interactive Demo →</Link>
+        </p>
+      </section>
     </div>
   );
 }

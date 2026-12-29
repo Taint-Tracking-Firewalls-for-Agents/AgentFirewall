@@ -2,43 +2,55 @@
 
 :root,
 [data-theme="light"] {
-  --bg: #cdefe0;
-  --grid: rgba(10, 37, 64, 0.06);
+  --bg: #f8fbff;
+  --dot: rgba(15, 23, 42, 0.055);
   --panel: #ffffff;
-  --panel-alt: #eafbf3;
-  --ink: #0a2540;
-  --muted: #33536b;
-  --line: rgba(10, 37, 64, 0.18);
-  --navy: #0b1d33;
-  --accent: #e11d48;
-  --sec-allow: #0b7a4b;
-  --sec-allow-soft: rgba(11, 122, 75, 0.11);
-  --sec-ask: #9a5b00;
-  --sec-ask-soft: rgba(154, 91, 0, 0.12);
+  --panel-alt: #f0f9f5;
+  --ink: #0a1020;
+  --muted: #3f4d63;
+  --line: rgba(15, 23, 42, 0.09);
+  --line-strong: rgba(15, 23, 42, 0.18);
+  --navy: #0b1426;
+  --accent: #00a86b;
+  --cta-bg: #047857;
+  --cta-ink: #ffffff;
+  --cta-border: #065f46;
+  --sec-allow: #059669;
+  --sec-allow-soft: rgba(5, 150, 105, 0.11);
+  --sec-ask: #d97706;
+  --sec-ask-soft: rgba(217, 119, 6, 0.12);
   --sec-block: #e11d48;
-  --sec-block-soft: rgba(225, 29, 72, 0.11);
-  --sec-trust: #1b5fd6;
-  --sec-trust-soft: rgba(27, 95, 214, 0.11);
+  --sec-block-soft: rgba(225, 29, 72, 0.10);
+  --sec-trust: #2563eb;
+  --sec-trust-soft: rgba(37, 99, 235, 0.10);
+  --sec-taint: #ea580c;
+  --sec-taint-soft: rgba(234, 88, 12, 0.11);
 }
 
 [data-theme="dark"] {
-  --bg: #0a0a0f;
-  --grid: rgba(244, 244, 250, 0.04);
-  --panel: #14141c;
-  --panel-alt: #1a1a24;
-  --ink: #f4f4fa;
-  --muted: #9b9bb0;
-  --line: rgba(244, 244, 250, 0.14);
-  --navy: #14141c;
-  --accent: #c6f432;
-  --sec-allow: #22c55e;
-  --sec-allow-soft: rgba(34, 197, 94, 0.14);
-  --sec-ask: #ffb84d;
-  --sec-ask-soft: rgba(255, 184, 77, 0.14);
-  --sec-block: #f43f5e;
-  --sec-block-soft: rgba(244, 63, 94, 0.15);
-  --sec-trust: #59a6ff;
-  --sec-trust-soft: rgba(89, 166, 255, 0.14);
+  --bg: #090d14;
+  --dot: rgba(148, 163, 184, 0.07);
+  --panel: #101622;
+  --panel-alt: #151c2c;
+  --ink: #f1f5f9;
+  --muted: #94a3b8;
+  --line: rgba(148, 163, 184, 0.14);
+  --line-strong: rgba(148, 163, 184, 0.28);
+  --navy: #0b101a;
+  --accent: #a3e635;
+  --cta-bg: #a3e635;
+  --cta-ink: #090d14;
+  --cta-border: #a3e635;
+  --sec-allow: #34d399;
+  --sec-allow-soft: rgba(52, 211, 153, 0.12);
+  --sec-ask: #fbbf24;
+  --sec-ask-soft: rgba(251, 191, 36, 0.13);
+  --sec-block: #fb7185;
+  --sec-block-soft: rgba(251, 113, 133, 0.14);
+  --sec-trust: #60a5fa;
+  --sec-trust-soft: rgba(96, 165, 250, 0.13);
+  --sec-taint: #fb923c;
+  --sec-taint-soft: rgba(251, 146, 60, 0.14);
 }
 
 html,
@@ -47,25 +59,242 @@ body {
   background-color: var(--bg);
   color: var(--ink);
   background-image:
-    linear-gradient(to right, var(--grid) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
-  background-size: 32px 32px;
-  font-family: "Martian Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    linear-gradient(to right, var(--dot) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--dot) 1px, transparent 1px);
+  background-size: 48px 48px;
+  font-family: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
 .font-display {
-  font-family: "Big Shoulders Display", "Arial Narrow", sans-serif;
-  letter-spacing: 0.02em;
+  font-family: "Inter", "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.03em;
+}
+
+code,
+pre,
+.font-mono {
+  font-family: "Cascadia Code", "JetBrains Mono", "Consolas", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 .afw-card {
   background-color: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 14px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  box-shadow: 0 2px 10px -4px rgba(15, 23, 42, 0.08);
+  transition: transform 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
+}
+
+.afw-card:hover {
+  transform: translateY(-3px);
+  border-color: color-mix(in srgb, var(--accent) 52%, var(--line-strong));
+  box-shadow: 0 16px 36px -12px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 .afw-alt {
   background-color: var(--panel-alt);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 8px;
+}
+
+/* ---- Motion Graphics (pure CSS, GPU-composited, reduced-motion safe) ---- */
+
+@keyframes afw-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes afw-aurora-drift {
+  0%, 100% {
+    transform: translate(-50%, -18%) scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translate(-46%, -12%) scale(1.08);
+    opacity: 0.8;
+  }
+}
+
+@keyframes afw-pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 65%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 9px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@keyframes afw-flow-packet {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+  20%, 80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(300%);
+    opacity: 0;
+  }
+}
+
+@keyframes afw-sheen {
+  0% {
+    transform: translateX(-130%) skewX(-20deg);
+  }
+  40%, 100% {
+    transform: translateX(220%) skewX(-20deg);
+  }
+}
+
+.afw-rise {
+  animation: afw-rise 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.afw-delay-1 { animation-delay: 80ms; }
+.afw-delay-2 { animation-delay: 160ms; }
+.afw-delay-3 { animation-delay: 240ms; }
+.afw-delay-4 { animation-delay: 320ms; }
+
+.afw-aurora {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: min(860px, 95vw);
+  height: 380px;
+  border-radius: 999px;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--accent) 30%, transparent) 0%,
+    color-mix(in srgb, var(--sec-trust) 19%, transparent) 45%,
+    transparent 74%
+  );
+  filter: blur(46px);
+  pointer-events: none;
+  z-index: 0;
+  animation: afw-aurora-drift 9s ease-in-out infinite;
+}
+
+.afw-beacon {
+  animation: afw-pulse-ring 2.2s infinite;
+}
+
+.afw-cta-glow {
+  position: relative;
+  overflow: hidden;
+}
+
+.afw-cta-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.28),
+    transparent
+  );
+  animation: afw-sheen 4.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.afw-flow-track {
+  position: relative;
+  height: 2px;
+  background: var(--line-strong);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.afw-flow-track::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 38%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, var(--flow-color, var(--accent)), transparent);
+  animation: afw-flow-packet 2.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .afw-rise,
+  .afw-aurora,
+  .afw-beacon,
+  .afw-cta-glow::after,
+  .afw-flow-track::after,
+  .afw-intro-scan,
+  .afw-intro-ring,
+  .afw-intro-logo,
+  .afw-intro-title,
+  .afw-intro-pills,
+  .afw-intro-bar {
+    animation: none !important;
+  }
+  .afw-card:hover {
+    transform: none;
+  }
+}
+
+/* ---- Native Dark-Mode Vector Intro Keyframes ---- */
+@keyframes afw-scan-y {
+  0% { top: 8%; opacity: 0; }
+  15%, 85% { opacity: 0.9; }
+  100% { top: 92%; opacity: 0; }
+}
+
+@keyframes afw-ring-pulse {
+  0% { transform: scale(0.72); opacity: 0.85; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+
+@keyframes afw-logo-pop {
+  0% { transform: scale(0.75); opacity: 0; }
+  60% { transform: scale(1.04); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes afw-bar-fill {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(0%); }
+}
+
+.afw-intro-scan {
+  animation: afw-scan-y 2.4s cubic-bezier(0.45, 0, 0.55, 1) forwards;
+}
+
+.afw-intro-ring {
+  animation: afw-ring-pulse 1.9s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.afw-intro-ring-2 {
+  animation-delay: 0.65s;
+}
+
+.afw-intro-logo {
+  animation: afw-logo-pop 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.afw-intro-title {
+  animation: afw-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.25s both;
+}
+
+.afw-intro-pills {
+  animation: afw-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.55s both;
+}
+
+.afw-intro-bar {
+  animation: afw-bar-fill 2.65s cubic-bezier(0.22, 1, 0.36, 1) both;
 }

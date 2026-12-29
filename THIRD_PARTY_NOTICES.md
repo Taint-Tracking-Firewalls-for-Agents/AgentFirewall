@@ -1,4 +1,4 @@
-# Third-Party Notices — AgentFirewall v1.0.0
+# Third-Party Notices — AgentFirewall v2.0.0
 
 AgentFirewall is licensed under the MIT License (see `LICENSE`).
 This file summarizes declared license metadata extracted from installed
@@ -12,7 +12,7 @@ Generated: 2026-12-26T19:33:43+00:00
 
 | Package | Version | Declared License |
 |---|---|---|
-| `agentfirewall` | `1.0.0` | MIT |
+| `agentfirewall` | `2.0.0` | MIT |
 | `annotated-types` | `0.8.0` | MIT |
 | `anyio` | `4.16.0` | MIT |
 | `attrs` | `26.1.0` | MIT |
@@ -41,6 +41,16 @@ Generated: 2026-12-26T19:33:43+00:00
 | `typing_extensions` | `4.16.0` | PSF-2.0 |
 | `urllib3` | `2.8.1` | MIT |
 | `uvicorn` | `0.58.0` | BSD-3-Clause |
+
+## Optional Runtime & Interop Dependencies (`signing`, `rag`, verification)
+
+| Package | Version | Scope | Declared License |
+|---|---|---|---|
+| `cryptography` | `51.0.1` | optional (`signing` / PQC) | Apache-2.0 OR BSD-3-Clause |
+| `fastembed` | `0.10.0` | optional (`rag` / local ONNX) | Apache-2.0 |
+| `onnxruntime` | `1.32.0` | optional transitive (`rag`) | MIT |
+| `tokenizers` | `0.23.3` | optional transitive (`rag`) | Apache-2.0 (PyPI Classifier + upstream `huggingface/tokenizers/blob/main/LICENSE`) |
+| `pqcrypto` | `1.0.0` | dev/interop verification only | Apache-2.0 |
 
 ## Dashboard Runtime & Dev Dependencies (direct + transitive summary)
 

@@ -16,7 +16,9 @@
 We welcome responsible reports covering:
 
 - **Policy, Taint & Provenance Bypasses:** Gaps in `ALLOW` / `ASK` / `BLOCK` enforcement, taint propagation, or argument provenance validation.
-- **Device Privacy Guard Bypasses:** Circumvention of default decisions (`ASK`: screenshot, screen recording, desktop streaming, camera, microphone, accessibility/UI automation; `BLOCK`: clipboard reads, keystroke capture, input monitoring, unknown sensitive capabilities).
+- **Device Privacy Guard Bypasses:** Circumvention of default decisions (`ASK`: screenshot, screen recording, desktop streaming, camera, microphone, accessibility/UI automation; `BLOCK`: clipboard reads, keystroke capture, input monitoring, browser data extraction, unknown sensitive capabilities).
+- **Consumer AI Browser Extension (`integrations/browser_extension/`):** MV3 permission overreach, content-script privilege escalation, closed Shadow DOM or interception bypasses, loopback origin spoofing, or secret/raw-prompt leakage.
+- **PQC & Keystore (`src/firewall/pqc.py`, `pqc_keystore.py`):** Hybrid KEM/signature downgrade, nonce/context misuse, backup resurrection of compromised keys, or metadata tampering.
 - **MCP Proxy, Isolation & Recovery:** Paths that bypass `proxy-stdio`, container/sandbox escapes, approval replay/TOCTOU, CRL bypass, or lockdown recovery flaws.
 - **Dashboard & Credential Handling:** Auth/CSRF/XSS issues, secret leakage in logs/errors/diagnostics, or weak defaults.
 - **Dependency Vulnerabilities:** Known vulnerabilities affecting packages declared in `pyproject.toml` (authoritative Python dependency manifest) or `dashboard/package.json`.

@@ -25,8 +25,8 @@ export function CoverageBar({
   return (
     <div className="space-y-3">
       <div
-        className="h-3 w-full rounded overflow-hidden flex border"
-        style={{ borderColor: "var(--line)", backgroundColor: "var(--panel-alt)" }}
+        className="h-2.5 w-full rounded-full overflow-hidden flex"
+        style={{ backgroundColor: "var(--panel-alt)", border: "1px solid var(--line)" }}
         role="img"
         aria-label="Protection coverage distribution bar"
       >
@@ -51,7 +51,7 @@ export function CoverageBar({
           <div
             key={item.state}
             title={item.hint}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded border text-[10px] font-semibold"
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-medium"
             style={{
               borderColor: "var(--line)",
               backgroundColor: "var(--panel-alt)",
@@ -61,8 +61,8 @@ export function CoverageBar({
               className="w-2 h-2 rounded-full inline-block"
               style={{ backgroundColor: item.color }}
             />
-            <span>{item.state}:</span>
-            <span>{counts[item.state] || 0}</span>
+            <span style={{ color: "var(--muted)" }}>{item.state}:</span>
+            <span className="font-semibold">{counts[item.state] || 0}</span>
           </div>
         ))}
       </div>

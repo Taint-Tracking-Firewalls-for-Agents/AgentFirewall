@@ -6,18 +6,22 @@ export const metadata: Metadata = {
   title: "AgentFirewall — Know what influenced your AI. Control what it can do.",
   description:
     "Deterministic data-provenance security layer and MCP reverse proxy for AI agents. Local-first ALLOW, ASK, and BLOCK enforcement.",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/brand/logo-32.png", type: "image/png", sizes: "32x32" },
+      { url: "/brand/logo-64.png", type: "image/png", sizes: "64x64" },
+    ],
+  },
 };
+
+const THEME_INIT_SCRIPT = `try{var t=localStorage.getItem("afw_site_theme");document.documentElement.setAttribute("data-theme",t==="light"?"light":"dark");}catch(e){document.documentElement.setAttribute("data-theme","dark");}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" data-theme="light">
+    <html lang="en" data-theme="dark" suppressHydrationWarning>
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;700;800;900&family=Martian+Mono:wght@400;500;600;700&display=swap"
-          rel="stylesheet"
-        />
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body>
         <SiteShell>{children}</SiteShell>

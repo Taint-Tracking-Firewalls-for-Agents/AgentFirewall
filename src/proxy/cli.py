@@ -431,7 +431,7 @@ def _cli_version() -> str:
         from importlib.metadata import version as _pkg_version
         return _pkg_version("agentfirewall")
     except Exception:
-        return "1.0.0"
+        return "2.0.0"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -538,7 +538,11 @@ def main(argv: list[str] | None = None) -> int:
     p_onb.add_argument("--policy", default="policies/default.yaml")
 
     p_self = sub.add_parser("self-test", help="Run offline security self-tests without starting a daemon")
-    p_self.add_argument("--policy", default="policies/default.yaml")
+    p_self.add_argument(
+        "--policy",
+        default=None,
+        help="Policy YAML path (default: ./policies/default.yaml if present, else bundled proxy/policies/default.yaml)",
+    )
 
     p_start = sub.add_parser("start", help="Start the local Security Engine as a managed background process")
     p_start.add_argument("--home", default=None)
@@ -563,6 +567,33 @@ def main(argv: list[str] | None = None) -> int:
     p_health = sub.add_parser("health", help="Inspect honest engine lifecycle state (not_installed/stopped/running/healthy/degraded)")
     p_health.add_argument("--home", default=None)
     p_health.add_argument("--url", default=None)
+
+    p_intel_sync = sub.add_parser("intel-sync", help="Opt-in threat-intelligence feed sync into local SQLite FTS5 KB")
+    p_intel_sync.add_argument("--home", default=None, help="Override AgentFirewall home directory")
+    p_intel_sync.add_argument("--intel-db", default=None, help="Override intel SQLite KB path")
+    p_intel_sync.add_argument(
+        "--sources",
+        default="all",
+        help="Comma-separated feed names or 'all' (nvd,osv,cisa_kev,cwe,capec,mitre_attack,mitre_atlas,owasp_genai,owasp_top10)",
+    )
+    p_intel_sync.add_argument("--timeout", type=float, default=12.0, help="Per-feed network timeout in seconds")
+    p_intel_sync.add_argument("--dry-run", action="store_true", help="Report planned feed URLs without network access or DB writes")
+    p_intel_sync.add_argument(
+        "--embedding-mode",
+        choices=("auto", "neural", "local"),
+        default="auto",
+        help="Embedding backend mode: auto (prefer local neural ONNX), neural (require ONNX), or local (non-neural hashed n-gram)",
+    )
+
+    p_intel_health = sub.add_parser("intel-health", help="Inspect local advisory KB, FTS5, and embedding model health")
+    p_intel_health.add_argument("--home", default=None)
+    p_intel_health.add_argument("--intel-db", default=None)
+    p_intel_health.add_argument("--embedding-mode", choices=("auto", "neural", "local"), default="auto")
+
+    p_intel_reindex = sub.add_parser("intel-reindex", help="Safely migrate and re-index advisory KB vectors for the active model")
+    p_intel_reindex.add_argument("--home", default=None)
+    p_intel_reindex.add_argument("--intel-db", default=None)
+    p_intel_reindex.add_argument("--embedding-mode", choices=("auto", "neural", "local"), default="auto")
 
     p_integ = sub.add_parser("integrations", help="Read-only inspection or safe hook/script management for supported agent integrations")
     p_integ.add_argument("--path", default=".")
@@ -944,7 +975,14 @@ def main(argv: list[str] | None = None) -> int:
 
         checks: dict[str, bool] = {}
         try:
-            pol = Policy.from_yaml(args.policy)
+            if args.policy is not None:
+                eff_policy = args.policy
+            elif Path("policies/default.yaml").is_file():
+                eff_policy = "policies/default.yaml"
+            else:
+                bundled_pol = get_bundled_default_policy_path()
+                eff_policy = str(bundled_pol) if bundled_pol is not None else "policies/default.yaml"
+            pol = Policy.from_yaml(eff_policy)
             checks["policy_lint_ok"] = not lint_policy(pol, list(pol.tools.keys()))
         except Exception:
             checks["policy_lint_ok"] = False
@@ -1014,6 +1052,114 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(json.dumps(res, indent=2))
         return 0 if res.get("state") == "healthy" else 1
+
+    if args.command == "intel-sync":
+        from firewall.intel_feeds import (
+            ALLOWED_FEED_HOSTS,
+            DEFAULT_FEED_URLS,
+            FeedFetchError,
+            fetch_feed_json,
+            fetch_feed_text,
+            fetch_mitre_atlas_yaml,
+            normalize_feed_records,
+            query_osv_package,
+        )
+        from firewall.intel_kb import FeedRefreshController, PersistentKnowledgeBase
+
+        raw_sources = str(args.sources or "all").strip().lower()
+        selected = (
+            list(DEFAULT_FEED_URLS.keys())
+            if raw_sources == "all"
+            else [s.strip() for s in raw_sources.split(",") if s.strip()]
+        )
+        invalid = [s for s in selected if s not in DEFAULT_FEED_URLS]
+        if invalid or not selected:
+            print(json.dumps({
+                "ok": False,
+                "error": "invalid_sources",
+                "invalid": invalid,
+                "supported": sorted(DEFAULT_FEED_URLS.keys()),
+            }, indent=2))
+            return 2
+
+        home = Path(args.home).expanduser().resolve() if args.home else default_home_dir()
+        db_path = Path(args.intel_db).expanduser().resolve() if args.intel_db else (home / "data" / "intel_engine.db")
+        if args.dry_run:
+            print(json.dumps({
+                "ok": True,
+                "dry_run": True,
+                "intel_db": str(db_path),
+                "sources": [
+                    {
+                        "source": s,
+                        "url": DEFAULT_FEED_URLS[s],
+                        "allowed_hosts": sorted(ALLOWED_FEED_HOSTS[s]),
+                    }
+                    for s in selected
+                ],
+                "note": "Opt-in only: no network request executed in --dry-run mode. Advisory data cannot authorize tools.",
+            }, indent=2))
+            return 0
+
+        kb = PersistentKnowledgeBase(db_path, embedding_mode=args.embedding_mode)
+        ctrl = FeedRefreshController(kb)
+        summaries: dict[str, Any] = {}
+        any_error = False
+        timeout = max(2.0, min(60.0, float(args.timeout)))
+        for src in selected:
+            url = DEFAULT_FEED_URLS[src]
+            try:
+                if src == "osv":
+                    raw = query_osv_package(ecosystem="PyPI", package_name="requests", version="2.31.0", url=url, timeout=timeout)
+                elif src == "capec":
+                    raw = fetch_feed_json(src, url, timeout=max(timeout, 15.0), max_bytes=16 * 1024 * 1024)
+                elif src == "mitre_attack":
+                    raw = fetch_feed_json(src, url, timeout=max(timeout, 20.0), max_bytes=64 * 1024 * 1024)
+                elif src == "mitre_atlas":
+                    raw, _resolved = fetch_mitre_atlas_yaml(url, timeout=max(timeout, 15.0))
+                elif src in ("owasp_genai", "owasp_top10"):
+                    raw = fetch_feed_text(src, url, timeout=timeout)
+                else:
+                    raw = fetch_feed_json(src, url, timeout=timeout)
+                records = normalize_feed_records(src, raw)
+                summaries[src] = {"ok": True, **ctrl.refresh_from_records(source_name=src, records=records)}
+            except (FeedFetchError, Exception) as exc:
+                any_error = True
+                summaries[src] = {"ok": False, "error": type(exc).__name__}
+        print(json.dumps({
+            "ok": not any_error,
+            "dry_run": False,
+            "intel_db": str(db_path),
+            "embedding": kb.vector_health(),
+            "retrieval_mode": "hybrid_rrf_dense_fts5",
+            "semantic_vector_rag": False,
+            "advisory_only": True,
+            "results": summaries,
+        }, indent=2))
+        return 0 if not any_error else 1
+
+    if args.command == "intel-health":
+        from firewall.intel_kb import PersistentKnowledgeBase
+
+        home = Path(args.home).expanduser().resolve() if args.home else default_home_dir()
+        db_path = Path(args.intel_db).expanduser().resolve() if args.intel_db else (home / "data" / "intel_engine.db")
+        kb = PersistentKnowledgeBase(db_path, embedding_mode=args.embedding_mode, auto_reindex=False)
+        health = kb.vector_health()
+        kb.close()
+        print(json.dumps({"ok": True, "intel_db": str(db_path), **health}, indent=2))
+        return 0
+
+    if args.command == "intel-reindex":
+        from firewall.intel_kb import PersistentKnowledgeBase
+
+        home = Path(args.home).expanduser().resolve() if args.home else default_home_dir()
+        db_path = Path(args.intel_db).expanduser().resolve() if args.intel_db else (home / "data" / "intel_engine.db")
+        kb = PersistentKnowledgeBase(db_path, embedding_mode=args.embedding_mode, auto_reindex=False)
+        res = kb.reindex_vectors()
+        health = kb.vector_health()
+        kb.close()
+        print(json.dumps({"intel_db": str(db_path), **res, "health": health}, indent=2))
+        return 0 if res.get("ok") else 1
 
     if args.command == "integrations":
         mgr = IntegrationManager()

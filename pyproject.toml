@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agentfirewall"
-version = "1.0.0"
+version = "2.0.0"
 description = "Deterministic data-provenance firewall and MCP reverse proxy for AI agents"
 readme = "README.md"
 license = "MIT"
@@ -33,7 +33,10 @@ dev = [
     "pytest>=8.0",
 ]
 signing = [
-    "cryptography>=42.0",
+    "cryptography>=48.0",
+]
+rag = [
+    "fastembed>=0.10.0",
 ]
 
 [project.scripts]
