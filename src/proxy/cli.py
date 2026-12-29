@@ -708,11 +708,25 @@ def main(argv: list[str] | None = None) -> int:
                         continue
                     else:
                         resp = proxy.handle_message(msg)
-                safe_resp = redact_sensitive_value(
-                    resp,
-                    secret_values=(token,),
-                    preserve_newlines=True,
-                )
+                if isinstance(resp, dict) and "id" in resp:
+                    orig_id = resp["id"]
+                    safe_resp = redact_sensitive_value(
+                        {k: v for k, v in resp.items() if k != "id"},
+                        secret_values=(token,),
+                        preserve_newlines=True,
+                    )
+                    # Preserve non-secret JSON-RPC envelope IDs (e.g. "token=request-1") unless
+                    # they literally contain the active engine bearer token.
+                    if isinstance(orig_id, str) and token and len(token) >= 4 and token in orig_id:
+                        safe_resp["id"] = orig_id.replace(token, "[REDACTED_SECRET]")
+                    else:
+                        safe_resp["id"] = orig_id
+                else:
+                    safe_resp = redact_sensitive_value(
+                        resp,
+                        secret_values=(token,),
+                        preserve_newlines=True,
+                    )
                 wire_line = json.dumps(safe_resp, ensure_ascii=True)
                 # Final fail-closed guard on the MCP stdio JSON-RPC framing stream.
                 if token and len(token) >= 4 and token in wire_line:

@@ -78,40 +78,111 @@ def scrub_secret_text(value: str, *, preserve_newlines: bool = False) -> str:
     return redact_text(value, preserve_newlines=preserve_newlines)
 
 
+_SCHEMA_CONTAINER_KEYS = frozenset({
+    "inputschema",
+    "outputschema",
+    "schema",
+    "properties",
+    "patternproperties",
+    "$defs",
+    "definitions",
+    "additionalproperties",
+    "items",
+    "prefixitems",
+    "allof",
+    "anyof",
+    "oneof",
+    "not",
+})
+_SCHEMA_MAP_KEYS = frozenset({"properties", "patternproperties", "$defs", "definitions"})
+
+
 def redact_sensitive_value(
     obj: Any,
     *,
     secret_values: tuple[str, ...] = (),
     preserve_newlines: bool = False,
 ) -> Any:
-    """Recursively redact explicit secret values, sensitive mapping keys, and secret patterns."""
+    """Iteratively redact explicit secret values, sensitive keys (incl. list/tuple items), and patterns.
+
+    Uses an explicit stack to avoid RecursionError on deeply nested JSON payloads and
+    tracks JSON Schema context so Draft 2020-12 boolean schemas (true/false) under
+    sensitive property names like 'token' or 'password' remain valid schemas.
+    """
     active_secrets = tuple(s for s in secret_values if isinstance(s, str) and len(s) >= 4)
 
-    def _walk(val: Any, key: str = "") -> Any:
-        if (
-            key
-            and key.lower() in _SENSITIVE_KEY_NAMES
-            and not isinstance(val, (dict, list, tuple))
-        ):
+    def _redact_str(text: str) -> str:
+        out = text
+        for sec in active_secrets:
+            if sec in out:
+                out = out.replace(sec, "[REDACTED_SECRET]")
+        return redact_text(out, preserve_newlines=preserve_newlines)
+
+    def _is_sensitive(key: str) -> bool:
+        return bool(key) and key.lower() in _SENSITIVE_KEY_NAMES
+
+    def _redact_scalar(val: Any, key: str, in_schema_map_entry: bool) -> Any:
+        if _is_sensitive(key) and not (in_schema_map_entry and isinstance(val, bool)):
             return "[REDACTED_SECRET]"
         if isinstance(val, str):
-            out = val
-            for sec in active_secrets:
-                if sec in out:
-                    out = out.replace(sec, "[REDACTED_SECRET]")
-            return redact_text(out, preserve_newlines=preserve_newlines)
-        if isinstance(val, dict):
-            return {
-                _walk(str(k), ""): _walk(v, str(k))
-                for k, v in val.items()
-            }
-        if isinstance(val, list):
-            return [_walk(item) for item in val]
-        if isinstance(val, tuple):
-            return tuple(_walk(item) for item in val)
+            return _redact_str(val)
         return val
 
-    return _walk(obj)
+    # Explicit frame stack: ("enter", val, key, in_schema, in_schema_map_entry)
+    #                   | ("exit_dict", keys_list, count)
+    #                   | ("exit_list", count)
+    #                   | ("exit_tuple", count)
+    work: list[tuple[Any, ...]] = [("enter", obj, "", False, False)]
+    results: list[Any] = []
+
+    while work:
+        frame = work.pop()
+        op = frame[0]
+        if op == "enter":
+            _, val, key, in_schema, in_schema_map_entry = frame
+            if isinstance(val, dict):
+                kl = key.lower()
+                child_schema = in_schema or kl in _SCHEMA_CONTAINER_KEYS
+                child_is_schema_map = in_schema and kl in _SCHEMA_MAP_KEYS
+                items = list(val.items())
+                redacted_keys = [_redact_str(str(k)) for k, _ in items]
+                work.append(("exit_dict", redacted_keys, len(items)))
+                # Push in reverse so results pop in original key order.
+                for k, v in reversed(items):
+                    sk = str(k)
+                    work.append(("enter", v, sk, child_schema, child_is_schema_map))
+            elif isinstance(val, list):
+                parent_key = "" if in_schema else key
+                work.append(("exit_list", len(val)))
+                for item in reversed(val):
+                    work.append(("enter", item, parent_key, in_schema, False))
+            elif isinstance(val, tuple):
+                parent_key = "" if in_schema else key
+                work.append(("exit_tuple", len(val)))
+                for item in reversed(val):
+                    work.append(("enter", item, parent_key, in_schema, False))
+            else:
+                results.append(_redact_scalar(val, key, in_schema_map_entry))
+        elif op == "exit_dict":
+            _, redacted_keys, count = frame
+            vals = results[-count:] if count else []
+            if count:
+                del results[-count:]
+            results.append(dict(zip(redacted_keys, vals)))
+        elif op == "exit_list":
+            _, count = frame
+            vals = results[-count:] if count else []
+            if count:
+                del results[-count:]
+            results.append(vals)
+        elif op == "exit_tuple":
+            _, count = frame
+            vals = results[-count:] if count else []
+            if count:
+                del results[-count:]
+            results.append(tuple(vals))
+
+    return results[0] if results else None
 
 
 def redact_payload_summary(value: Any) -> dict[str, Any]:

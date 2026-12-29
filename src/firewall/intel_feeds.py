@@ -9,6 +9,7 @@ Supports:
 from __future__ import annotations
 
 import json
+import posixpath
 import re
 import time
 from typing import Any
@@ -125,7 +126,18 @@ def validate_reference_url(
         return False
     if required_path_prefix is not None:
         parsed = urllib.parse.urlsplit(cleaned)
-        if not parsed.path.startswith(required_path_prefix):
+        raw_path = parsed.path or "/"
+        path_lower = raw_path.lower()
+        # Reject dot segments (raw or percent-encoded) so traversal cannot bypass prefix check.
+        if "%2e" in path_lower or "%2f" in path_lower or "%5c" in path_lower:
+            return False
+        segments = raw_path.split("/")
+        if any(seg in (".", "..") for seg in segments):
+            return False
+        normalized_path = posixpath.normpath(raw_path)
+        if raw_path.endswith("/") and not normalized_path.endswith("/"):
+            normalized_path += "/"
+        if not normalized_path.startswith(required_path_prefix):
             return False
     return True
 
