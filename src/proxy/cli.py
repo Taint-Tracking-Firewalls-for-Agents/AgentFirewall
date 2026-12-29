@@ -14,6 +14,7 @@ import requests
 
 from agent.config import is_placeholder_secret
 from firewall.audit import AuditLog
+from firewall.audit import redact_sensitive_value
 from firewall.coverage import assess_protection_coverage
 from firewall.identity import AgentCapabilityStore
 from firewall.labels import ToolCall
@@ -707,7 +708,37 @@ def main(argv: list[str] | None = None) -> int:
                         continue
                     else:
                         resp = proxy.handle_message(msg)
-                sys.stdout.write(json.dumps(resp, ensure_ascii=True) + "\n")
+                if isinstance(resp, dict) and "id" in resp:
+                    orig_id = resp["id"]
+                    safe_resp = redact_sensitive_value(
+                        {k: v for k, v in resp.items() if k != "id"},
+                        secret_values=(token,),
+                        preserve_newlines=True,
+                    )
+                    # Preserve non-secret JSON-RPC envelope IDs (e.g. "token=request-1") unless
+                    # they literally contain the active engine bearer token.
+                    if isinstance(orig_id, str) and token and len(token) >= 4 and token in orig_id:
+                        safe_resp["id"] = orig_id.replace(token, "[REDACTED_SECRET]")
+                    else:
+                        safe_resp["id"] = orig_id
+                else:
+                    safe_resp = redact_sensitive_value(
+                        resp,
+                        secret_values=(token,),
+                        preserve_newlines=True,
+                    )
+                wire_line = json.dumps(safe_resp, ensure_ascii=True)
+                # Final fail-closed guard on the MCP stdio JSON-RPC framing stream.
+                if token and len(token) >= 4 and token in wire_line:
+                    wire_line = json.dumps(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": safe_resp.get("id") if isinstance(safe_resp, dict) else None,
+                            "error": {"code": -32005, "message": "Response blocked by output redaction guard"},
+                        },
+                        ensure_ascii=True,
+                    )
+                sys.stdout.write(wire_line + "\n")
                 sys.stdout.flush()
         finally:
             transport.close()
@@ -1045,7 +1076,10 @@ def main(argv: list[str] | None = None) -> int:
                 workspace_grants_db=args.workspace_grants_db,
             )
         except (FileNotFoundError, ValueError) as exc:
-            print(f"Runtime path resolution failed: {exc}", file=sys.stderr)
+            print(
+                f"Runtime path resolution failed ({type(exc).__name__}): verify --home and database paths.",
+                file=sys.stderr,
+            )
             return 2
 
         cfg_path = runtime_paths.home_dir / "config.env"
@@ -1057,7 +1091,7 @@ def main(argv: list[str] | None = None) -> int:
             if not (0 <= bind_port <= 65535):
                 raise ValueError("port out of range")
         except ValueError:
-            print(f"Invalid engine port: {raw_port!r}", file=sys.stderr)
+            print("Invalid engine port: expected an integer between 0 and 65535.", file=sys.stderr)
             return 2
         auth_token = os.environ.get("AGENTFIREWALL_TOKEN", "").strip() or cfg.get("AGENTFIREWALL_TOKEN", "").strip()
         admin_token = (
@@ -1078,7 +1112,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.expected_policy_sha256:
             pol_ok, pol_msg = verify_policy_file_integrity(str(runtime_paths.policy), args.expected_policy_sha256)
             if not pol_ok:
-                print(f"Policy integrity verification failed: {pol_msg}", file=sys.stderr)
+                print(
+                    "Policy integrity verification failed: policy file SHA-256 did not match expected digest.",
+                    file=sys.stderr,
+                )
                 return 2
         policy = Policy.from_yaml(str(runtime_paths.policy))
         store = SQLiteAuditStore(str(runtime_paths.db))
@@ -1094,7 +1131,10 @@ def main(argv: list[str] | None = None) -> int:
                 integrity_key=hmac_key,
             )
         except Exception as exc:
-            print(f"Workspace grant store initialization failed: {exc}", file=sys.stderr)
+            print(
+                f"Workspace grant store initialization failed ({type(exc).__name__}): check grants database path and permissions.",
+                file=sys.stderr,
+            )
             store.close()
             session_store.close()
             ops_store.close()
@@ -1110,7 +1150,10 @@ def main(argv: list[str] | None = None) -> int:
                 exec_registry = StdioMCPExecutorRegistry(server_cmds)
                 mcp_executors_map = exec_registry.as_executor_map()
             except Exception as exc:
-                print(f"MCP executor configuration rejected: {exc}", file=sys.stderr)
+                print(
+                    f"MCP executor configuration rejected ({type(exc).__name__}): verify --mcp-servers JSON configuration.",
+                    file=sys.stderr,
+                )
                 store.close()
                 session_store.close()
                 ops_store.close()
@@ -1139,7 +1182,10 @@ def main(argv: list[str] | None = None) -> int:
                 production_mode=is_prod,
             )
         except ValueError as exc:
-            print(f"Startup configuration rejected: {exc}", file=sys.stderr)
+            print(
+                f"Startup configuration rejected ({type(exc).__name__}): verify auth_token, distinct strong credentials, and bind settings.",
+                file=sys.stderr,
+            )
             if exec_registry is not None:
                 exec_registry.close()
             store.close()

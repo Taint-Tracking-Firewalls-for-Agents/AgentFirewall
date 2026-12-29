@@ -11,7 +11,7 @@ import threading
 from typing import Any, Protocol
 
 from firewall.approvals import ApprovalError, BoundApprovalStore
-from firewall.audit import scrub_secret_text
+from firewall.audit import redact_text
 from firewall.labels import Verdict
 from firewall.tool_guard import inspect_tool_output
 from proxy.client import FirewallUnavailableError, ProxyClient
@@ -37,17 +37,17 @@ _RESERVED_PARAM_KEYS = frozenset({"_approval_nonce", "_task_id", "_device_approv
 _MAX_SESSION_SEGMENTS = 256
 
 
-def _scrub_secret_from_obj(obj: Any, secret_val: str) -> Any:
-    """Recursively redact an injected proxy credential and embedded secret patterns."""
+def _redact_response_obj(obj: Any, injected_val: str) -> Any:
+    """Recursively redact an injected proxy credential and embedded credential patterns."""
     if isinstance(obj, str):
-        out = obj.replace(secret_val, "[REDACTED_PROXY_CREDENTIAL]") if secret_val else obj
-        return scrub_secret_text(out)
+        out = obj.replace(injected_val, "[REDACTED_PROXY_CREDENTIAL]") if injected_val else obj
+        return redact_text(out)
     if isinstance(obj, dict):
-        return {k: _scrub_secret_from_obj(v, secret_val) for k, v in obj.items()}
+        return {k: _redact_response_obj(v, injected_val) for k, v in obj.items()}
     if isinstance(obj, list):
-        return [_scrub_secret_from_obj(item, secret_val) for item in obj]
+        return [_redact_response_obj(item, injected_val) for item in obj]
     if isinstance(obj, tuple):
-        return tuple(_scrub_secret_from_obj(item, secret_val) for item in obj)
+        return tuple(_redact_response_obj(item, injected_val) for item in obj)
     return obj
 
 
@@ -309,7 +309,7 @@ class MCPReverseProxy:
 
     @staticmethod
     def _error_response(req_id: Any, code: int, message: str, data: dict[str, Any] | None = None) -> dict[str, Any]:
-        err: dict[str, Any] = {"code": code, "message": scrub_secret_text(message)}
+        err: dict[str, Any] = {"code": code, "message": redact_text(message)}
         if data:
             err["data"] = data
         return {"jsonrpc": "2.0", "id": req_id, "error": err}
@@ -575,7 +575,7 @@ class MCPReverseProxy:
                 return self._error_response(req_id, -32002, f"Upstream MCP error: {type(exc).__name__}")
 
             if injected_secret:
-                upstream_resp = _scrub_secret_from_obj(upstream_resp, injected_secret)
+                upstream_resp = _redact_response_obj(upstream_resp, injected_secret)
 
             term_ok = self.proxy_client.record_execution_evidence(
                 call_id=call.call_id,
@@ -614,7 +614,7 @@ class MCPReverseProxy:
                         "_afw_output_inspection": inspection.to_dict(),
                     }
                     if inspection.secret_signals:
-                        upstream_resp["result"] = _scrub_secret_from_obj(
+                        upstream_resp["result"] = _redact_response_obj(
                             upstream_resp.get("result"),
                             injected_secret,
                         )
