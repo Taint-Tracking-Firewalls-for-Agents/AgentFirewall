@@ -14,6 +14,7 @@ import requests
 
 from agent.config import is_placeholder_secret
 from firewall.audit import AuditLog
+from firewall.audit import redact_sensitive_value, scrub_secret_text
 from firewall.coverage import assess_protection_coverage
 from firewall.identity import AgentCapabilityStore
 from firewall.labels import ToolCall
@@ -707,7 +708,12 @@ def main(argv: list[str] | None = None) -> int:
                         continue
                     else:
                         resp = proxy.handle_message(msg)
-                sys.stdout.write(json.dumps(resp, ensure_ascii=True) + "\n")
+                safe_resp = redact_sensitive_value(
+                    resp,
+                    secret_values=(token,),
+                    preserve_newlines=True,
+                )
+                sys.stdout.write(json.dumps(safe_resp, ensure_ascii=True) + "\n")
                 sys.stdout.flush()
         finally:
             transport.close()
@@ -1045,7 +1051,7 @@ def main(argv: list[str] | None = None) -> int:
                 workspace_grants_db=args.workspace_grants_db,
             )
         except (FileNotFoundError, ValueError) as exc:
-            print(f"Runtime path resolution failed: {exc}", file=sys.stderr)
+            print(f"Runtime path resolution failed: {scrub_secret_text(str(exc))}", file=sys.stderr)
             return 2
 
         cfg_path = runtime_paths.home_dir / "config.env"
@@ -1057,7 +1063,7 @@ def main(argv: list[str] | None = None) -> int:
             if not (0 <= bind_port <= 65535):
                 raise ValueError("port out of range")
         except ValueError:
-            print(f"Invalid engine port: {raw_port!r}", file=sys.stderr)
+            print(f"Invalid engine port: {scrub_secret_text(str(raw_port))!r}", file=sys.stderr)
             return 2
         auth_token = os.environ.get("AGENTFIREWALL_TOKEN", "").strip() or cfg.get("AGENTFIREWALL_TOKEN", "").strip()
         admin_token = (
@@ -1078,7 +1084,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.expected_policy_sha256:
             pol_ok, pol_msg = verify_policy_file_integrity(str(runtime_paths.policy), args.expected_policy_sha256)
             if not pol_ok:
-                print(f"Policy integrity verification failed: {pol_msg}", file=sys.stderr)
+                print(f"Policy integrity verification failed: {scrub_secret_text(str(pol_msg))}", file=sys.stderr)
                 return 2
         policy = Policy.from_yaml(str(runtime_paths.policy))
         store = SQLiteAuditStore(str(runtime_paths.db))
@@ -1094,7 +1100,11 @@ def main(argv: list[str] | None = None) -> int:
                 integrity_key=hmac_key,
             )
         except Exception as exc:
-            print(f"Workspace grant store initialization failed: {exc}", file=sys.stderr)
+            safe_msg = redact_sensitive_value(
+                str(exc),
+                secret_values=tuple(s for s in (auth_token, admin_token, hmac_key) if s),
+            )
+            print(f"Workspace grant store initialization failed: {safe_msg}", file=sys.stderr)
             store.close()
             session_store.close()
             ops_store.close()
@@ -1110,7 +1120,11 @@ def main(argv: list[str] | None = None) -> int:
                 exec_registry = StdioMCPExecutorRegistry(server_cmds)
                 mcp_executors_map = exec_registry.as_executor_map()
             except Exception as exc:
-                print(f"MCP executor configuration rejected: {exc}", file=sys.stderr)
+                safe_msg = redact_sensitive_value(
+                    str(exc),
+                    secret_values=tuple(s for s in (auth_token, admin_token, hmac_key) if s),
+                )
+                print(f"MCP executor configuration rejected: {safe_msg}", file=sys.stderr)
                 store.close()
                 session_store.close()
                 ops_store.close()
@@ -1139,7 +1153,11 @@ def main(argv: list[str] | None = None) -> int:
                 production_mode=is_prod,
             )
         except ValueError as exc:
-            print(f"Startup configuration rejected: {exc}", file=sys.stderr)
+            safe_msg = redact_sensitive_value(
+                str(exc),
+                secret_values=tuple(s for s in (auth_token, admin_token, hmac_key) if s),
+            )
+            print(f"Startup configuration rejected: {safe_msg}", file=sys.stderr)
             if exec_registry is not None:
                 exec_registry.close()
             store.close()

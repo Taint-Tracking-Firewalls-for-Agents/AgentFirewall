@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from firewall.intel_feeds import (
+    ALLOWED_REFERENCE_HOSTS,
     DEFAULT_FEED_URLS,
     FeedFetchError,
     build_osv_query_payload,
@@ -14,6 +15,7 @@ from firewall.intel_feeds import (
     fetch_mitre_atlas_yaml,
     normalize_feed_records,
     query_osv_package,
+    validate_reference_url,
 )
 
 
@@ -131,7 +133,11 @@ def test_normalize_four_taxonomy_sources():
         {"Weaknesses": [{"ID": "74", "Name": "Injection", "Description": "Improper neutralization."}]},
     )
     assert cwe_recs[0]["id"] == "CWE-74"
-    assert "cwe.mitre.org" in cwe_recs[0]["source_uri"]
+    assert validate_reference_url(
+        cwe_recs[0]["source_uri"],
+        allowed_hosts=ALLOWED_REFERENCE_HOSTS["cwe"],
+        required_path_prefix="/data/definitions/",
+    )
 
     atk_recs = normalize_feed_records(
         "mitre_attack",
@@ -161,7 +167,11 @@ def test_normalize_four_taxonomy_sources():
     atlas_recs = normalize_feed_records("mitre_atlas", atlas_yaml)
     assert atlas_recs[0]["id"] == "AML.T0051"
     assert "atlas:2026.10" in atlas_recs[0]["tags"]
-    assert "atlas.mitre.org/techniques/AML.T0051" in atlas_recs[0]["source_uri"]
+    assert validate_reference_url(
+        atlas_recs[0]["source_uri"],
+        allowed_hosts=ALLOWED_REFERENCE_HOSTS["mitre_atlas"],
+        required_path_prefix="/techniques/AML.T0051",
+    )
 
     atlas_dict = normalize_feed_records(
         "mitre_atlas",

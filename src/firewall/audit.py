@@ -60,9 +60,9 @@ _SENSITIVE_KEY_NAMES = frozenset({
 _GENESIS_HASH = "0" * 64
 
 
-def scrub_secret_text(value: str) -> str:
+def scrub_secret_text(value: str, *, preserve_newlines: bool = False) -> str:
     """Replace embedded API keys, PEM blocks, JWTs, URL userinfo, or credentials inside text values."""
-    scrubbed = value.replace("\r", " ").replace("\n", " ")
+    scrubbed = value if preserve_newlines else value.replace("\r", " ").replace("\n", " ")
     for idx, pat in enumerate(_SECRET_PATTERNS):
         if idx == 7:
             scrubbed = pat.sub(r"\1[REDACTED_SECRET]@", scrubbed)
@@ -71,6 +71,42 @@ def scrub_secret_text(value: str) -> str:
         else:
             scrubbed = pat.sub("[REDACTED_SECRET]", scrubbed)
     return scrubbed
+
+
+def redact_sensitive_value(
+    obj: Any,
+    *,
+    secret_values: tuple[str, ...] = (),
+    preserve_newlines: bool = False,
+) -> Any:
+    """Recursively redact explicit secret values, sensitive mapping keys, and secret patterns."""
+    active_secrets = tuple(s for s in secret_values if isinstance(s, str) and len(s) >= 4)
+
+    def _walk(val: Any, key: str = "") -> Any:
+        if (
+            key
+            and key.lower() in _SENSITIVE_KEY_NAMES
+            and not isinstance(val, (dict, list, tuple))
+        ):
+            return "[REDACTED_SECRET]"
+        if isinstance(val, str):
+            out = val
+            for sec in active_secrets:
+                if sec in out:
+                    out = out.replace(sec, "[REDACTED_SECRET]")
+            return scrub_secret_text(out, preserve_newlines=preserve_newlines)
+        if isinstance(val, dict):
+            return {
+                _walk(str(k), ""): _walk(v, str(k))
+                for k, v in val.items()
+            }
+        if isinstance(val, list):
+            return [_walk(item) for item in val]
+        if isinstance(val, tuple):
+            return tuple(_walk(item) for item in val)
+        return val
+
+    return _walk(obj)
 
 
 def redact_payload_summary(value: Any) -> dict[str, Any]:

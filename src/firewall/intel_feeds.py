@@ -18,7 +18,7 @@ import requests
 import yaml
 
 from firewall.intel_kb import SUPPORTED_INTEL_FEEDS
-from proxy.ssrf import SSRFBlockedError, resolve_and_validate_destination
+from proxy.ssrf import SSRFBlockedError, resolve_and_validate_destination, validate_url_syntax
 
 _MAX_FEED_BYTES = 2 * 1024 * 1024  # 2 MiB default hard cap
 _MAX_ALLOWED_FEED_BYTES = 64 * 1024 * 1024  # 64 MiB ceiling for large STIX bundles
@@ -33,26 +33,130 @@ DEFAULT_FEED_URLS: dict[str, str] = {
     "owasp_genai": "https://raw.githubusercontent.com/GenAI-Security-Project/GenAI-LLM-Top10/main/2026/README.md",
 }
 
+ALLOWED_FEED_HOSTS: dict[str, frozenset[str]] = {
+    "cisa_kev": frozenset({"www.cisa.gov"}),
+    "nvd": frozenset({"services.nvd.nist.gov"}),
+    "osv": frozenset({"api.osv.dev"}),
+    "cwe": frozenset({"cwe-api.mitre.org"}),
+    "mitre_attack": frozenset({"raw.githubusercontent.com"}),
+    "mitre_atlas": frozenset({"raw.githubusercontent.com"}),
+    "owasp_genai": frozenset({"raw.githubusercontent.com"}),
+}
+
+ALLOWED_REFERENCE_HOSTS: dict[str, frozenset[str]] = {
+    "cwe": frozenset({"cwe.mitre.org"}),
+    "mitre_attack": frozenset({"attack.mitre.org"}),
+    "mitre_atlas": frozenset({"atlas.mitre.org"}),
+    "owasp_genai": frozenset({"raw.githubusercontent.com"}),
+}
+
+_ALL_ALLOWED_FEED_HOSTS: frozenset[str] = frozenset().union(*ALLOWED_FEED_HOSTS.values())
+_CWE_ID_RE = re.compile(r"^(?:CWE-)?(\d+)$", re.IGNORECASE)
+_ATLAS_ID_RE = re.compile(r"^[A-Za-z0-9._\-]{2,40}$")
 _OSV_VALID_ECOSYSTEM_RE = re.compile(r"^[A-Za-z0-9._+\-/ ]{2,40}$")
 _OSV_COMMIT_RE = re.compile(r"^[0-9a-fA-F]{7,64}$")
 _OWASP_LLM_LINE_RE = re.compile(r"\b(LLM\d{2})(?::\d{4})?\s*[:\-–]\s*([^\n\r|]+)")
 _ATLAS_SYMLINK_RE = re.compile(r"^[A-Za-z0-9._/\-]+\.ya?ml$")
+_HTTPS_ONLY = frozenset({"https"})
+_PORT_443_ONLY = frozenset({443})
 
 
 class FeedFetchError(RuntimeError):
     """Raised when an opt-in intelligence feed fetch fails validation or bounds."""
 
 
-def _validate_https_and_ssrf(url: str) -> str:
-    cleaned = str(url or "").strip()
-    parsed = urllib.parse.urlparse(cleaned)
-    if parsed.scheme != "https" or not parsed.netloc:
+def _parse_and_validate_https_host(
+    url: str,
+    *,
+    allowed_hosts: frozenset[str],
+) -> tuple[str, str]:
+    """Validate URL structure strictly with urlsplit and exact lowercase host allowlisting."""
+    if not isinstance(url, str):
+        raise FeedFetchError("Feed URL must be a string")
+    cleaned = url.strip()
+    if not cleaned:
+        raise FeedFetchError("Feed URL must not be empty")
+    if "\\" in cleaned:
+        raise FeedFetchError("Backslashes in URL are rejected")
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in cleaned):
+        raise FeedFetchError("Control characters in URL are rejected")
+
+    try:
+        parsed = urllib.parse.urlsplit(cleaned)
+    except ValueError as exc:
+        raise FeedFetchError(f"Malformed URL rejected: {exc}") from exc
+
+    if parsed.scheme.lower() != "https" or not parsed.netloc:
         raise FeedFetchError("Feed URL must use https://")
+    if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
+        raise FeedFetchError("Embedded URL credentials are prohibited")
+
+    # Reject percent-encoded separators/userinfo markers inside authority (netloc).
+    netloc_lower = parsed.netloc.lower()
+    if any(tok in netloc_lower for tok in ("%40", "%2f", "%5c", "%23", "%3f")):
+        raise FeedFetchError("Encoded delimiter in URL authority is rejected")
+
+    try:
+        _scheme, raw_host, _port = validate_url_syntax(
+            cleaned,
+            allowed_schemes=_HTTPS_ONLY,
+            allowed_ports=_PORT_443_ONLY,
+        )
+    except SSRFBlockedError as exc:
+        raise FeedFetchError(f"Feed URL rejected: {exc}") from exc
+
+    hostname = raw_host.lower().rstrip(".")
+    normalized_allow = frozenset(h.lower().rstrip(".") for h in allowed_hosts)
+    if hostname not in normalized_allow:
+        raise FeedFetchError(f"Feed host not in allowlist: {hostname!r}")
+    return cleaned, hostname
+
+
+def validate_reference_url(
+    url: str,
+    *,
+    allowed_hosts: frozenset[str],
+    required_path_prefix: str | None = None,
+) -> bool:
+    """Return True iff url is a well-formed HTTPS (port 443) URL on an exact allowlisted host."""
+    try:
+        cleaned, _host = _parse_and_validate_https_host(url, allowed_hosts=allowed_hosts)
+    except FeedFetchError:
+        return False
+    if required_path_prefix is not None:
+        parsed = urllib.parse.urlsplit(cleaned)
+        if not parsed.path.startswith(required_path_prefix):
+            return False
+    return True
+
+
+def validate_feed_url(
+    url: str,
+    *,
+    feed_name: str | None = None,
+    allowed_hosts: frozenset[str] | None = None,
+) -> str:
+    """Validate feed URL syntax, exact host allowlist, and SSRF destination safety."""
+    if allowed_hosts is not None:
+        effective_hosts = allowed_hosts
+    elif feed_name is not None:
+        norm = feed_name.strip().lower()
+        if norm not in ALLOWED_FEED_HOSTS:
+            raise FeedFetchError(f"Unsupported feed: {feed_name!r}")
+        effective_hosts = ALLOWED_FEED_HOSTS[norm]
+    else:
+        effective_hosts = _ALL_ALLOWED_FEED_HOSTS
+
+    cleaned, _host = _parse_and_validate_https_host(url, allowed_hosts=effective_hosts)
     try:
         resolve_and_validate_destination(cleaned)
     except SSRFBlockedError as exc:
         raise FeedFetchError(f"Feed destination blocked (SSRF): {exc}") from exc
     return cleaned
+
+
+def _validate_https_and_ssrf(url: str, *, feed_name: str | None = None) -> str:
+    return validate_feed_url(url, feed_name=feed_name)
 
 
 def _read_bounded_bytes(resp: Any, cap: int) -> bytes:
@@ -121,7 +225,7 @@ def query_osv_package(
         version=version,
         commit=commit,
     )
-    cleaned = _validate_https_and_ssrf(url or DEFAULT_FEED_URLS["osv"])
+    cleaned = _validate_https_and_ssrf(url or DEFAULT_FEED_URLS["osv"], feed_name="osv")
     poster = http_post or requests.post
     cap = max(1024, min(_MAX_ALLOWED_FEED_BYTES, int(max_bytes)))
     attempts = max(1, min(4, int(max_retries) + 1))
@@ -173,7 +277,7 @@ def fetch_feed_json(
     if norm == "osv":
         raise FeedFetchError("OSV requires POST via query_osv_package(); GET is not supported by /v1/query.")
 
-    cleaned = _validate_https_and_ssrf(url)
+    cleaned = _validate_https_and_ssrf(url, feed_name=norm)
     getter = http_get or requests.get
     cap = max(1024, min(_MAX_ALLOWED_FEED_BYTES, int(max_bytes)))
     attempts = max(1, min(4, int(max_retries) + 1))
@@ -214,7 +318,7 @@ def fetch_feed_text(
     if norm not in SUPPORTED_INTEL_FEEDS:
         raise FeedFetchError(f"Unsupported feed: {feed_name!r}")
 
-    cleaned = _validate_https_and_ssrf(url)
+    cleaned = _validate_https_and_ssrf(url, feed_name=norm)
     getter = http_get or requests.get
     cap = max(1024, min(_MAX_ALLOWED_FEED_BYTES, int(max_bytes)))
     attempts = max(1, min(4, int(max_retries) + 1))
@@ -257,8 +361,15 @@ def _resolve_atlas_pointer(base_url: str, root_dir: str, root_host: str, pointer
     ):
         raise FeedFetchError(f"Rejected unsafe MITRE ATLAS symlink pointer: {cleaned!r}")
     resolved = urllib.parse.urljoin(base_url, cleaned)
-    res_parsed = urllib.parse.urlparse(resolved)
-    if res_parsed.scheme != "https" or res_parsed.netloc.lower() != root_host:
+    res_parsed = urllib.parse.urlsplit(resolved)
+    res_host = (res_parsed.hostname or "").lower().rstrip(".")
+    if (
+        res_parsed.scheme.lower() != "https"
+        or res_parsed.username is not None
+        or res_parsed.password is not None
+        or res_host != root_host
+        or (res_parsed.port is not None and res_parsed.port != 443)
+    ):
         raise FeedFetchError("MITRE ATLAS symlink target must remain on the same HTTPS host.")
     if res_parsed.query or res_parsed.fragment:
         raise FeedFetchError("MITRE ATLAS symlink target must not include query or fragment.")
@@ -283,9 +394,9 @@ def fetch_mitre_atlas_yaml(
     `ATLAS-2026.12.yaml`) strictly within the initial HTTPS host and parent directory prefix.
     Returns (yaml_text, resolved_url).
     """
-    current_url = _validate_https_and_ssrf(url or DEFAULT_FEED_URLS["mitre_atlas"])
-    root_parsed = urllib.parse.urlparse(current_url)
-    root_host = root_parsed.netloc.lower()
+    current_url = _validate_https_and_ssrf(url or DEFAULT_FEED_URLS["mitre_atlas"], feed_name="mitre_atlas")
+    root_parsed = urllib.parse.urlsplit(current_url)
+    root_host = (root_parsed.hostname or "").lower().rstrip(".")
     root_dir = root_parsed.path.rsplit("/", 1)[0] + "/"
     visited: set[str] = set()
     hop_limit = max(0, min(5, int(max_hops)))
@@ -312,7 +423,7 @@ def fetch_mitre_atlas_yaml(
             if hop >= hop_limit:
                 raise FeedFetchError(f"MITRE ATLAS symlink chain exceeded max hops ({hop_limit}).")
             next_url = _resolve_atlas_pointer(current_url, root_dir, root_host, stripped)
-            current_url = _validate_https_and_ssrf(next_url)
+            current_url = _validate_https_and_ssrf(next_url, feed_name="mitre_atlas")
             continue
 
         # Also reject unsafe single-line pointer-like strings (e.g. traversal / cross-host / query / fragment)
@@ -384,13 +495,19 @@ def normalize_feed_records(feed_name: str, payload: dict[str, Any] | str) -> lis
             cid = wid if wid.upper().startswith("CWE-") else f"CWE-{wid}"
             title = str(item.get("Name") or item.get("name") or cid)
             desc = str(item.get("Description") or item.get("description") or title)
+            m_cwe = _CWE_ID_RE.fullmatch(wid)
+            source_uri = (
+                f"https://cwe.mitre.org/data/definitions/{m_cwe.group(1)}.html"
+                if m_cwe
+                else "cwe://invalid"
+            )
             records.append({
                 "id": cid,
                 "title": title,
                 "description": desc,
                 "cve_ids": [],
                 "tags": ["cwe", "weakness"],
-                "source_uri": f"https://cwe.mitre.org/data/definitions/{wid.replace('CWE-', '')}.html",
+                "source_uri": source_uri,
             })
     elif norm == "mitre_attack" and isinstance(payload, dict):
         for obj in payload.get("objects", []):
@@ -405,13 +522,23 @@ def normalize_feed_records(feed_name: str, payload: dict[str, Any] | str) -> lis
                     break
             if not ext_id:
                 continue
+            safe_ext_url = (
+                ext_url
+                if ext_url
+                and validate_reference_url(
+                    ext_url,
+                    allowed_hosts=ALLOWED_REFERENCE_HOSTS["mitre_attack"],
+                    required_path_prefix="/techniques/",
+                )
+                else f"mitre_attack://{urllib.parse.quote(ext_id, safe='.')}"
+            )
             records.append({
                 "id": ext_id,
                 "title": str(obj.get("name") or ext_id),
                 "description": str(obj.get("description") or "")[:1200],
                 "cve_ids": [],
                 "tags": ["mitre_attack", "technique"],
-                "source_uri": ext_url or f"mitre_attack://{ext_id}",
+                "source_uri": safe_ext_url,
             })
             if len(records) >= 100:
                 break
@@ -455,13 +582,18 @@ def normalize_feed_records(feed_name: str, payload: dict[str, Any] | str) -> lis
             tags = ["mitre_atlas", "ai_threat"]
             if release_ver:
                 tags.append(f"atlas:{release_ver}")
+            atlas_uri = (
+                f"https://atlas.mitre.org/techniques/{urllib.parse.quote(tid, safe='.')}"
+                if _ATLAS_ID_RE.fullmatch(tid)
+                else "mitre_atlas://invalid"
+            )
             records.append({
                 "id": tid,
                 "title": str(t.get("name") or tid),
                 "description": str(t.get("description") or "")[:1200],
                 "cve_ids": [],
                 "tags": tags,
-                "source_uri": f"https://atlas.mitre.org/techniques/{tid}",
+                "source_uri": atlas_uri,
             })
         if not records:
             raise FeedFetchError("MITRE ATLAS dataset contained no valid technique records.")
