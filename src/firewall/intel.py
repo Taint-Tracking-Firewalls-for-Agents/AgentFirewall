@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from enum import Enum
 import hashlib
+import re
 from typing import Any
 
 from firewall.labels import Label, Segment, TaintedContext
@@ -144,7 +145,14 @@ class AdvisoryKnowledgeIndex:
     ) -> list[AdvisoryDocument]:
         """Retrieve valid, non-revoked, non-expired advisory documents and taint context if provided."""
         ts = now or datetime.now(timezone.utc)
-        q_terms = {t.strip().lower() for t in query.split() if t.strip()}
+        _stopwords = {
+            "a", "an", "and", "are", "as", "at", "be", "by", "can", "do", "does",
+            "for", "from", "how", "in", "into", "is", "it", "of", "on", "or",
+            "our", "that", "the", "their", "this", "to", "was", "we", "what",
+            "when", "where", "which", "who", "will", "with", "you", "your",
+        }
+        q_raw = [t.strip().lower() for t in re.findall(r"[A-Za-z0-9_.\-]{2,40}", query) if t.strip()]
+        q_terms = {t for t in q_raw if t not in _stopwords}
         matched: list[AdvisoryDocument] = []
 
         for doc in self._docs.values():
@@ -158,7 +166,8 @@ class AdvisoryKnowledgeIndex:
                 continue
 
             haystack = " ".join([doc.title, doc.body, " ".join(doc.tags), " ".join(doc.cve_ids)]).lower()
-            if not q_terms or any(term in haystack for term in q_terms):
+            hay_tokens = set(re.findall(r"[A-Za-z0-9_.\-]{2,40}", haystack))
+            if not query.strip() or (q_terms and any(term in hay_tokens or (len(term) >= 4 and term in haystack) for term in q_terms)):
                 matched.append(doc)
                 if context is not None:
                     context.add(context.make_segment(doc.body, Label.UNTRUSTED, f"rag:{doc.source_uri}"))

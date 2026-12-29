@@ -1,16 +1,16 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useCommandCenter } from "@/components/CommandCenterProvider";
-import { SecurityBadge } from "@/components/SecurityBadge";
+import { TaskStateBadge, VerdictBadge } from "@/components/StatusBadges";
 
 export default function TasksPage() {
   const { overview, refresh } = useCommandCenter();
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [goal, setGoal] = useState("");
-  const [allowedToolsText, setAllowedToolsText] = useState("search_notes, read_email, write_file");
+  const [selectedTools, setSelectedTools] = useState<string[]>([]);
   const [submitMsg, setSubmitMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -18,20 +18,32 @@ export default function TasksPage() {
   const tasks = overview?.tasks ?? [];
   const selected = tasks.find((t) => t.task_id === selectedTaskId) ?? tasks[0] ?? null;
 
+  const availableTools = useMemo(() => {
+    const names = Array.from(new Set((overview?.tools ?? []).map((t) => t.tool_name)));
+    return names.length > 0 ? names : ["search_notes", "read_email", "write_file"];
+  }, [overview]);
+
+  function toggleTool(toolName: string) {
+    setSelectedTools((prev) =>
+      prev.includes(toolName) ? prev.filter((t) => t !== toolName) : [...prev, toolName]
+    );
+  }
+
   async function handleSubmitTask(e: React.FormEvent) {
     e.preventDefault();
     if (!isLive) return;
     setSubmitting(true);
     setSubmitMsg(null);
     try {
-      const allowed_tools = allowedToolsText
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const allowed_tools = selectedTools.length > 0 ? selectedTools : availableTools.slice(0, 3);
       const res = await fetch("/api/tasks", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-AFW-CSRF": "1" },
-        body: JSON.stringify({ title: title.trim() || goal.trim().slice(0, 60), goal: goal.trim(), allowed_tools }),
+        body: JSON.stringify({
+          title: title.trim() || goal.trim().slice(0, 60),
+          goal: goal.trim(),
+          allowed_tools,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -63,63 +75,85 @@ export default function TasksPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-display font-black text-4xl uppercase">Tasks</h1>
-        <p className="text-[12px] mt-1" style={{ color: "var(--muted)" }}>
-          Submit a natural-language task goal. Every planned step passes through AgentFirewall&apos;s deterministic policy, taint, budget, lockdown, and approval checks.
+        <h1 className="font-display text-3xl font-bold tracking-tight">Governed Tasks</h1>
+        <p className="text-[13px] mt-1" style={{ color: "var(--muted)" }}>
+          Submit a natural-language task goal. Every planned step passes through deterministic policy, taint, budget, lockdown, and approval checks.
         </p>
       </div>
 
       {/* Submit Task Form */}
-      <form onSubmit={handleSubmitTask} className="afw-panel p-4 space-y-3">
-        <div className="text-[11px] uppercase tracking-wider font-semibold">
+      <form onSubmit={handleSubmitTask} className="afw-panel p-4 lg:p-5 space-y-3">
+        <div className="text-[12px] uppercase tracking-wider font-semibold" style={{ color: "var(--muted)" }}>
           Submit Governed Task
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
           <input
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Task title (optional)"
             disabled={!isLive}
-            className="px-3 py-1.5 rounded border text-[12px] disabled:opacity-50"
+            className="px-3 py-2 rounded-lg border text-[12px] disabled:opacity-50"
             style={{ backgroundColor: "var(--panel-alt)", borderColor: "var(--line-strong)", color: "var(--ink)" }}
           />
-          <input
-            type="text"
-            value={allowedToolsText}
-            onChange={(e) => setAllowedToolsText(e.target.value)}
-            placeholder="Allowed tools (comma-separated)"
-            disabled={!isLive}
-            className="px-3 py-1.5 rounded border text-[12px] disabled:opacity-50"
-            style={{ backgroundColor: "var(--panel-alt)", borderColor: "var(--line-strong)", color: "var(--ink)" }}
-          />
-        </div>
-        <div className="flex flex-wrap gap-2">
           <input
             type="text"
             value={goal}
             onChange={(e) => setGoal(e.target.value)}
-            placeholder="Natural-language goal (e.g. search notes and write report)"
+            placeholder="Goal (e.g. search notes and write summary)"
             aria-label="Task goal"
             disabled={!isLive}
-            className="flex-1 min-w-[240px] px-3 py-1.5 rounded border text-[12px] disabled:opacity-50"
+            className="px-3 py-2 rounded-lg border text-[12px] disabled:opacity-50"
             style={{ backgroundColor: "var(--panel-alt)", borderColor: "var(--line-strong)", color: "var(--ink)" }}
           />
+        </div>
+
+        {/* Selectable tool checkboxes instead of raw comma-separated string */}
+        <div className="space-y-1.5">
+          <div className="text-[11px]" style={{ color: "var(--muted)" }}>
+            Allowed tools for this task (select registered MCP tools):
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {availableTools.map((toolName) => {
+              const checked = selectedTools.includes(toolName);
+              return (
+                <label
+                  key={toolName}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-mono cursor-pointer select-none"
+                  style={{
+                    borderColor: checked ? "var(--brand-accent)" : "var(--line-strong)",
+                    backgroundColor: checked ? "var(--brand-accent-soft)" : "var(--panel-alt)",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    disabled={!isLive}
+                    onChange={() => toggleTool(toolName)}
+                  />
+                  {toolName}
+                </label>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[11px]" style={{ color: isLive ? "var(--muted)" : "var(--sec-ask)" }}>
+            {isLive
+              ? "Every step will be evaluated deterministically by the Security Engine."
+              : "Task submission is disabled while offline or in Preview mode."}
+          </span>
           <button
             type="submit"
             disabled={!isLive || submitting || !goal.trim()}
-            className="px-4 py-1.5 rounded text-[11px] font-semibold cursor-pointer disabled:opacity-50"
-            style={{ backgroundColor: "var(--ink)", color: "var(--panel)" }}
+            className="afw-btn-primary px-4 py-2 text-[12px] cursor-pointer disabled:opacity-50"
           >
-            {submitting ? "Submitting..." : "Run Task"}
+            {submitting ? "Submitting..." : "Run Governed Task"}
           </button>
         </div>
-        {!isLive && (
-          <div className="text-[10px]" style={{ color: "var(--sec-ask)" }}>
-            Task submission is disabled while offline or in Preview mode.
-          </div>
-        )}
-        {submitMsg && <div className="text-[11px]">{submitMsg}</div>}
+
+        {submitMsg && <div role="status" className="text-[12px]">{submitMsg}</div>}
       </form>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
@@ -134,38 +168,43 @@ export default function TasksPage() {
                 key={t.task_id}
                 type="button"
                 onClick={() => setSelectedTaskId(t.task_id)}
-                className="w-full text-left afw-panel-alt p-3 flex items-start justify-between gap-3 cursor-pointer"
+                className="w-full text-left afw-panel-alt p-3.5 flex items-start justify-between gap-3 cursor-pointer"
                 style={{
                   borderColor: selected?.task_id === t.task_id ? "var(--sec-trust)" : "var(--line)",
                 }}
               >
                 <div>
-                  <div className="text-[12px] font-bold">{t.title}</div>
-                  <div className="text-[10px] mt-0.5" style={{ color: "var(--muted)" }}>
+                  <div className="text-[13px] font-semibold">{t.title}</div>
+                  <div className="text-[11px] mt-0.5" style={{ color: "var(--muted)" }}>
                     Agent: {t.agent_id} · Stage: {t.stage} · {t.updated_at}
                   </div>
                 </div>
-                <SecurityBadge label={t.status} />
+                <TaskStateBadge status={t.status} />
               </button>
             ))
           )}
         </div>
 
-        <div className="lg:col-span-5 afw-panel p-4 space-y-3">
-          <h2 className="font-display font-bold text-xl uppercase">Execution Details</h2>
+        <div className="lg:col-span-5 afw-panel p-4 lg:p-5 space-y-3">
+          <h2 className="text-[14px] font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>
+            Execution Details
+          </h2>
           {selected ? (
-            <div className="space-y-2.5 text-[11px]">
+            <div className="space-y-3 text-[12px]">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-bold">{selected.title}</span>
-                <SecurityBadge label={selected.status} />
+                <span className="font-bold text-[14px]">{selected.title}</span>
+                <TaskStateBadge status={selected.status} />
               </div>
-              <div style={{ color: "var(--muted)" }}>Agent: {selected.agent_id}</div>
-              <div>Latest Action: {selected.latest_action}</div>
+              <div style={{ color: "var(--muted)" }}>Agent: <strong>{selected.agent_id}</strong></div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span>Latest Action: {selected.latest_action}</span>
+                {selected.latest_verdict && <VerdictBadge verdict={selected.latest_verdict} />}
+              </div>
               <div>Outcome: {selected.outcome || "Not separately confirmed"}</div>
-              {selected.status === "WAITING_APPROVAL" as string && (
+              {(selected.status === "AWAITING_ASK" || (selected.status as string) === "WAITING_APPROVAL") && (
                 <Link
                   href="/approvals"
-                  className="inline-block underline text-[11px] font-semibold"
+                  className="inline-block underline text-[12px] font-semibold"
                   style={{ color: "var(--sec-ask)" }}
                 >
                   Review pending approval →
@@ -176,26 +215,30 @@ export default function TasksPage() {
                   <button
                     type="button"
                     onClick={() => void handleCancel(selected.task_id)}
-                    className="px-2.5 py-1 rounded border text-[10px] font-semibold cursor-pointer"
-                    style={{ borderColor: "var(--sec-block)", color: "var(--sec-block)" }}
+                    className="px-3 py-1 rounded-md border text-[11px] font-semibold cursor-pointer"
+                    style={{
+                      borderColor: "var(--sec-block)",
+                      color: "var(--sec-block)",
+                      backgroundColor: "var(--sec-block-soft)",
+                    }}
                   >
                     Cancel Task
                   </button>
                 </div>
               )}
               <div>
-                <div className="text-[10px] uppercase tracking-wider mb-1" style={{ color: "var(--muted)" }}>
+                <div className="text-[11px] uppercase tracking-wider mb-1.5" style={{ color: "var(--muted)" }}>
                   Provenance Lineage
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {selected.provenance_chain.length > 0 ? (
                     selected.provenance_chain.map((step, i) => (
-                      <span key={i} className="afw-panel-alt px-2 py-0.5 text-[10px]">
+                      <span key={i} className="afw-panel-alt px-2 py-0.5 font-mono text-[11px]">
                         {step}
                       </span>
                     ))
                   ) : (
-                    <span className="text-[10px]" style={{ color: "var(--muted)" }}>
+                    <span className="text-[11px]" style={{ color: "var(--muted)" }}>
                       No taint roots reported
                     </span>
                   )}
@@ -203,7 +246,7 @@ export default function TasksPage() {
               </div>
             </div>
           ) : (
-            <div className="text-[11px]" style={{ color: "var(--muted)" }}>
+            <div className="text-[12px]" style={{ color: "var(--muted)" }}>
               Select a task to inspect its stage and evidence.
             </div>
           )}

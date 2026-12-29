@@ -1,15 +1,64 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { ZoomIn, ZoomOut, RotateCcw } from "lucide-react";
+import { RotateCcw, ZoomIn, ZoomOut } from "lucide-react";
 import type { ProvenanceNode } from "@/lib/types";
-import { SecurityBadge } from "./SecurityBadge";
+import { TrustBadge, VerdictBadge } from "./StatusBadges";
 
-function trustColor(trust: string): string {
-  const t = trust.toLowerCase();
-  if (t === "trusted") return "var(--sec-trust)";
-  if (t === "untrusted" || t === "tainted") return "var(--sec-block)";
-  return "var(--sec-unverified)";
+function nodeColors(node: ProvenanceNode): {
+  stroke: string;
+  soft: string;
+  pillText: string;
+} {
+  const lbl = (node.label || "").toUpperCase();
+  if (lbl.includes("[BLOCK]")) {
+    return {
+      stroke: "var(--sec-block)",
+      soft: "var(--sec-block-soft)",
+      pillText: "BLOCKED",
+    };
+  }
+  if (lbl.includes("[ALLOW]")) {
+    return {
+      stroke: "var(--sec-allow)",
+      soft: "var(--sec-allow-soft)",
+      pillText: "ALLOWED",
+    };
+  }
+  const t = node.trust_label.toLowerCase();
+  if (t === "trusted") {
+    return {
+      stroke: "var(--sec-trust)",
+      soft: "var(--sec-trust-soft)",
+      pillText: "TRUSTED",
+    };
+  }
+  if (t === "untrusted") {
+    return {
+      stroke: "var(--sec-ask)",
+      soft: "var(--sec-ask-soft)",
+      pillText: "UNTRUSTED",
+    };
+  }
+  if (t === "tainted") {
+    return {
+      stroke: "var(--sec-taint)",
+      soft: "var(--sec-taint-soft)",
+      pillText: "TAINTED",
+    };
+  }
+  return {
+    stroke: "var(--sec-unverified)",
+    soft: "var(--sec-unverified-soft)",
+    pillText: "UNKNOWN",
+  };
+}
+
+function truncateLabel(text: string, maxLen: number): string {
+  if (text.length <= maxLen) return text;
+  const slice = text.slice(0, maxLen - 1);
+  const lastSpace = slice.lastIndexOf(" ");
+  return `${(lastSpace > 10 ? slice.slice(0, lastSpace) : slice).trimEnd()}…`;
 }
 
 export function ProvenanceGraph({
@@ -19,13 +68,16 @@ export function ProvenanceGraph({
   nodes: ProvenanceNode[];
   compact?: boolean;
 }) {
-  const [selectedId, setSelectedId] = useState<string | null>(nodes[0]?.node_id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(nodes[1]?.node_id ?? nodes[0]?.node_id ?? null);
   const [zoom, setZoom] = useState(1);
 
   const layout = useMemo(() => {
-    const pos = new Map<string, { x: number; y: number }>();
-    const colGap = 232;
-    const rowGap = 92;
+    const nodeW = 186;
+    const nodeH = 82;
+    const colGap = 224;
+    const rowGap = 104;
+    const padX = 16;
+    const padY = 18;
     const depths = new Map<string, number>();
 
     const getDepth = (node: ProvenanceNode, visiting = new Set<string>()): number => {
@@ -48,21 +100,26 @@ export function ProvenanceGraph({
       byCol.set(d, arr);
     }
 
+    const pos = new Map<string, { x: number; y: number }>();
     let maxCol = 0;
     let maxRows = 1;
     for (const [col, list] of byCol.entries()) {
       maxCol = Math.max(maxCol, col);
       maxRows = Math.max(maxRows, list.length);
       list.forEach((n, idx) => {
-        pos.set(n.node_id, { x: 24 + col * colGap, y: 24 + idx * rowGap });
+        pos.set(n.node_id, {
+          x: padX + col * colGap,
+          y: padY + idx * rowGap,
+        });
       });
     }
 
-    const edges: Array<{ from: string; to: string; color: string }> = [];
+    const edges: Array<{ from: string; to: string; stroke: string }> = [];
     for (const n of nodes) {
+      const colors = nodeColors(n);
       for (const pid of n.parent_ids) {
         if (pos.has(pid) && pos.has(n.node_id)) {
-          edges.push({ from: pid, to: n.node_id, color: trustColor(n.trust_label) });
+          edges.push({ from: pid, to: n.node_id, stroke: colors.stroke });
         }
       }
     }
@@ -70,175 +127,206 @@ export function ProvenanceGraph({
     return {
       pos,
       edges,
-      width: Math.max(640, (maxCol + 1) * colGap + 24),
-      height: Math.max(compact ? 170 : 240, maxRows * rowGap + 40),
+      nodeW,
+      nodeH,
+      width: padX * 2 + maxCol * colGap + nodeW,
+      height: padY * 2 + (maxRows - 1) * rowGap + nodeH,
     };
-  }, [nodes, compact]);
+  }, [nodes]);
 
   const selected = nodes.find((n) => n.node_id === selectedId) ?? nodes[0] ?? null;
 
   if (nodes.length === 0) {
     return (
       <div className="afw-panel-alt p-5 text-[12px]" style={{ color: "var(--muted)" }}>
-        No provenance nodes available for the current view. Query a live session ID on the{" "}
-        <strong>Provenance</strong> page or switch to <strong>Preview</strong> to inspect the interactive graph structure.
+        No provenance nodes available for the current view. Select a recent session on the{" "}
+        <strong>Provenance</strong> page or switch to <strong>Preview</strong> to inspect an example trace.
       </div>
     );
   }
 
+  const isDecisionBlock = (selected?.label || "").toUpperCase().includes("[BLOCK]");
+  const isDecisionAllow = (selected?.label || "").toUpperCase().includes("[ALLOW]");
+
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2 text-[11px]">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: "var(--sec-trust)" }} />
-            Trusted
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: "var(--sec-block)" }} />
-            Untrusted / Tainted
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: "var(--sec-unverified)" }} />
-            Unknown
-          </span>
-        </div>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            aria-label="Zoom out graph"
-            onClick={() => setZoom((z) => Math.max(0.7, Number((z - 0.1).toFixed(2))))}
-            className="p-1 rounded border cursor-pointer"
-            style={{ borderColor: "var(--line)", backgroundColor: "var(--panel)" }}
-          >
-            <ZoomOut className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            aria-label="Reset graph zoom"
-            onClick={() => setZoom(1)}
-            className="p-1 rounded border cursor-pointer"
-            style={{ borderColor: "var(--line)", backgroundColor: "var(--panel)" }}
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            aria-label="Zoom in graph"
-            onClick={() => setZoom((z) => Math.min(1.5, Number((z + 0.1).toFixed(2))))}
-            className="p-1 rounded border cursor-pointer"
-            style={{ borderColor: "var(--line)", backgroundColor: "var(--panel)" }}
-          >
-            <ZoomIn className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
-
-      <div
-        className="afw-panel-alt overflow-auto p-2"
-        style={{ maxHeight: compact ? 220 : 380 }}
-      >
-        <svg
-          width={layout.width * zoom}
-          height={layout.height * zoom}
-          viewBox={`0 0 ${layout.width} ${layout.height}`}
-          role="img"
-          aria-label="Interactive provenance and taint propagation graph"
+      {/* Responsive fitted SVG container — never clips the rightmost node */}
+      <div className="afw-panel-alt p-3 overflow-x-auto relative">
+        <div
+          className="mx-auto transition-transform origin-top-left"
+          style={{ width: zoom === 1 ? "100%" : `${Math.round(zoom * 100)}%` }}
         >
-          <defs>
-            <marker id="afw-arrow-trust" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-              <path d="M0,0 L8,4 L0,8 Z" fill="var(--sec-trust)" />
-            </marker>
-            <marker id="afw-arrow-block" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-              <path d="M0,0 L8,4 L0,8 Z" fill="var(--sec-block)" />
-            </marker>
-          </defs>
+          <svg
+            viewBox={`0 0 ${layout.width} ${layout.height}`}
+            className="w-full h-auto block"
+            style={{ maxHeight: compact ? 250 : 400 }}
+            role="img"
+            aria-label="Interactive provenance and taint propagation graph"
+          >
+            <defs>
+              <marker id="afw-arrow-muted" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0,1 L7,4 L0,7 Z" fill="var(--muted)" />
+              </marker>
+            </defs>
 
-          {layout.edges.map((e, i) => {
-            const p1 = layout.pos.get(e.from)!;
-            const p2 = layout.pos.get(e.to)!;
-            const isTaint = e.color === "var(--sec-block)";
-            return (
-              <line
-                key={`${e.from}-${e.to}-${i}`}
-                x1={p1.x + 196}
-                y1={p1.y + 28}
-                x2={p2.x - 4}
-                y2={p2.y + 28}
-                stroke={e.color}
-                strokeWidth={2}
-                markerEnd={isTaint ? "url(#afw-arrow-block)" : "url(#afw-arrow-trust)"}
-              />
-            );
-          })}
-
-          {nodes.map((n) => {
-            const p = layout.pos.get(n.node_id)!;
-            const active = selected?.node_id === n.node_id;
-            const stroke = trustColor(n.trust_label);
-            return (
-              <g
-                key={n.node_id}
-                transform={`translate(${p.x}, ${p.y})`}
-                onClick={() => setSelectedId(n.node_id)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(ev) => {
-                  if (ev.key === "Enter" || ev.key === " ") {
-                    ev.preventDefault();
-                    setSelectedId(n.node_id);
-                  }
-                }}
-                style={{ cursor: "pointer" }}
-              >
-                <rect
-                  width="196"
-                  height="56"
-                  rx="6"
-                  fill="var(--panel)"
-                  stroke={active ? stroke : "var(--line-strong)"}
-                  strokeWidth={active ? 2.5 : 1}
+            {layout.edges.map((e, i) => {
+              const p1 = layout.pos.get(e.from)!;
+              const p2 = layout.pos.get(e.to)!;
+              const x1 = p1.x + layout.nodeW;
+              const y1 = p1.y + layout.nodeH / 2;
+              const x2 = p2.x - 4;
+              const y2 = p2.y + layout.nodeH / 2;
+              const midX = (x1 + x2) / 2;
+              const d = `M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2} ${y2}`;
+              return (
+                <path
+                  key={`${e.from}-${e.to}-${i}`}
+                  d={d}
+                  fill="none"
+                  stroke="var(--muted)"
+                  strokeOpacity={0.65}
+                  strokeWidth={1.6}
+                  markerEnd="url(#afw-arrow-muted)"
                 />
-                <rect width="5" height="56" rx="2" fill={stroke} />
-                <text
-                  x="14"
-                  y="22"
-                  fontSize="10.5"
-                  fontWeight="700"
-                  fill="var(--ink)"
+              );
+            })}
+
+            {nodes.map((n) => {
+              const p = layout.pos.get(n.node_id)!;
+              const active = selected?.node_id === n.node_id;
+              const colors = nodeColors(n);
+              const title = (n.label || n.node_id).replace(/\s*\[(BLOCK|ALLOW)\]\s*/i, "");
+              const sub = truncateLabel(n.detail || n.source_uri, 27);
+
+              return (
+                <g
+                  key={n.node_id}
+                  transform={`translate(${p.x}, ${p.y})`}
+                  onClick={() => setSelectedId(n.node_id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(ev) => {
+                    if (ev.key === "Enter" || ev.key === " ") {
+                      ev.preventDefault();
+                      setSelectedId(n.node_id);
+                    }
+                  }}
+                  style={{ cursor: "pointer" }}
                 >
-                  {(n.label || n.node_id).slice(0, 24)}
-                </text>
-                <text
-                  x="14"
-                  y="40"
-                  fontSize="9"
-                  fill="var(--muted)"
-                >
-                  {`${n.kind.toUpperCase()} · ${n.trust_label.toUpperCase()}`}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
+                  <rect
+                    width={layout.nodeW}
+                    height={layout.nodeH}
+                    rx="10"
+                    fill={active ? colors.soft : "var(--panel)"}
+                    stroke={colors.stroke}
+                    strokeWidth={active ? 2.4 : 1.5}
+                  />
+                  <text
+                    x="14"
+                    y="26"
+                    fontSize="12"
+                    fontWeight="700"
+                    fill="var(--ink)"
+                  >
+                    {title.slice(0, 22)}
+                  </text>
+                  <rect
+                    x="14"
+                    y="35"
+                    width={Math.min(108, colors.pillText.length * 7.2 + 16)}
+                    height="19"
+                    rx="5"
+                    fill={colors.soft}
+                    stroke={colors.stroke}
+                    strokeWidth="0.9"
+                  />
+                  <text
+                    x="22"
+                    y="48"
+                    fontSize="9.2"
+                    fontWeight="700"
+                    fill={colors.stroke}
+                  >
+                    {colors.pillText}
+                  </text>
+                  <text x="14" y="70" fontSize="9.5" fill="var(--muted)">
+                    {sub}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+
+        {/* Zoom Controls */}
+        <div className="flex items-center justify-between mt-2 pt-2 border-t text-[11px]" style={{ borderColor: "var(--line)" }}>
+          <div className="flex flex-wrap items-center gap-3" style={{ color: "var(--muted)" }}>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: "var(--sec-trust)" }} />
+              Trusted
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: "var(--sec-ask)" }} />
+              Untrusted
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: "var(--sec-taint)" }} />
+              Tainted
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: "var(--sec-block)" }} />
+              Blocked
+            </span>
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              aria-label="Zoom out graph"
+              onClick={() => setZoom((z) => Math.max(0.85, Number((z - 0.15).toFixed(2))))}
+              className="afw-btn-secondary p-1 cursor-pointer"
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Reset graph zoom"
+              onClick={() => setZoom(1)}
+              className="afw-btn-secondary p-1 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Zoom in graph"
+              onClick={() => setZoom((z) => Math.min(1.6, Number((z + 0.15).toFixed(2))))}
+              className="afw-btn-secondary p-1 cursor-pointer"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
       </div>
 
+      {/* Selected Node Detail Bar */}
       {selected && (
-        <div className="afw-panel-alt p-3.5 text-[11px] flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-bold text-[12px]">{selected.label || selected.node_id}</span>
-              <SecurityBadge label={selected.trust_label} />
-              <span style={{ color: "var(--muted)" }}>({selected.kind})</span>
-            </div>
-            <div style={{ color: "var(--muted)" }}>Source: {selected.source_uri}</div>
-            {selected.detail && <div>{selected.detail}</div>}
+        <div className="afw-panel-alt px-3.5 py-2.5 text-[12px] flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <span style={{ color: "var(--muted)" }}>Selected:</span>
+            <span className="font-semibold">{selected.label || selected.node_id}</span>
+            {isDecisionBlock ? (
+              <VerdictBadge verdict="BLOCK" />
+            ) : isDecisionAllow ? (
+              <VerdictBadge verdict="ALLOW" />
+            ) : (
+              <TrustBadge label={selected.trust_label} />
+            )}
+            <span className="text-[11px] truncate" style={{ color: "var(--muted)" }}>
+              • {selected.source_uri}
+            </span>
           </div>
-          <div className="text-[10px] shrink-0 space-y-1" style={{ color: "var(--muted)" }}>
-            <div>Node ID: {selected.node_id}</div>
-            <div>Parents: {selected.parent_ids.length ? selected.parent_ids.join(", ") : "root"}</div>
-            {selected.content_sha256 && <div>SHA-256: {selected.content_sha256.slice(0, 14)}</div>}
-            {selected.declassified_by && <div>Declassified by: {selected.declassified_by}</div>}
+          <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono" style={{ color: "var(--muted)" }}>
+            {selected.content_sha256 && <span>SHA-256: {selected.content_sha256.slice(0, 12)}…</span>}
+            <span>Parents: {selected.parent_ids.length ? selected.parent_ids.join(", ") : "root"}</span>
           </div>
         </div>
       )}

@@ -1,8 +1,11 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
+import { ChevronDown, PlayCircle } from "lucide-react";
 import { useCommandCenter } from "@/components/CommandCenterProvider";
-import { SecurityBadge } from "@/components/SecurityBadge";
+import { triggerIntroReplay } from "@/components/IntroOverlay";
+import { HealthPill } from "@/components/StatusBadges";
 
 interface SafeUiPrefs {
   desktopAlerts: boolean;
@@ -25,7 +28,6 @@ interface AutomationBoundaryStatus {
   expired: boolean;
   remaining_seconds: number | null;
   steps_used: number;
-  presets: Record<string, { mode: string; summary: string }>;
 }
 
 const DEFAULT_PREFS: SafeUiPrefs = {
@@ -40,6 +42,7 @@ export default function SettingsPage() {
   const [boundary, setBoundary] = useState<AutomationBoundaryStatus | null>(null);
   const [boundaryMsg, setBoundaryMsg] = useState<string>("");
   const [boundaryBusy, setBoundaryBusy] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   useEffect(() => {
     try {
@@ -53,7 +56,7 @@ export default function SettingsPage() {
         });
       }
     } catch {
-      // Ignore malformed local preferences cleanly
+      // ignore malformed preferences
     }
   }, []);
 
@@ -68,9 +71,7 @@ export default function SettingsPage() {
       .then((d) => {
         if (active && d) setBoundary(d);
       })
-      .catch(() => {
-        // Leave null when engine unreachable
-      });
+      .catch(() => undefined);
     return () => {
       active = false;
     };
@@ -108,7 +109,7 @@ export default function SettingsPage() {
       try {
         window.localStorage.setItem("afw_ui_prefs", JSON.stringify(next));
       } catch {
-        // Ignore storage errors
+        // ignore storage errors
       }
       return next;
     });
@@ -117,110 +118,87 @@ export default function SettingsPage() {
   const caps = overview?.capabilityStatus;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 max-w-5xl">
       <div>
-        <h1 className="font-display font-black text-4xl uppercase">Settings</h1>
-        <p className="text-[12px] mt-1" style={{ color: "var(--muted)" }}>
-          Theme preferences, local BFF connection status, and honest backend capability matrix.
+        <h1 className="font-display text-3xl font-bold tracking-tight">Settings</h1>
+        <p className="text-[13px] mt-1" style={{ color: "var(--muted)" }}>
+          Appearance, data source, personal automation boundaries, and optional diagnostics.
         </p>
       </div>
 
-      <section className="afw-panel p-4 space-y-3">
-        <h2 className="font-display font-bold text-xl uppercase">Appearance</h2>
+      {/* Appearance — strictly Light / Dark */}
+      <section className="afw-panel p-4 lg:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[14px] font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>
+            Appearance
+          </h2>
+          <button
+            type="button"
+            onClick={triggerIntroReplay}
+            className="afw-btn-secondary px-3 py-1.5 text-[12px] inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <PlayCircle className="w-3.5 h-3.5" />
+            Replay Intro
+          </button>
+        </div>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setTheme("light")}
-            className="px-4 py-2 rounded border text-[12px] font-semibold cursor-pointer"
-            style={{
-              backgroundColor: theme === "light" ? "var(--ink)" : "var(--panel-alt)",
-              color: theme === "light" ? "var(--panel)" : "var(--ink)",
-              borderColor: "var(--line-strong)",
-            }}
+            className={theme === "light" ? "afw-btn-primary px-4 py-2 text-[12px] cursor-pointer" : "afw-btn-secondary px-4 py-2 text-[12px] cursor-pointer"}
           >
-            Light — Mint &amp; Navy
+            Light
           </button>
           <button
             type="button"
             onClick={() => setTheme("dark")}
-            className="px-4 py-2 rounded border text-[12px] font-semibold cursor-pointer"
-            style={{
-              backgroundColor: theme === "dark" ? "var(--brand-accent)" : "var(--panel-alt)",
-              color: theme === "dark" ? "#0A0A0F" : "var(--ink)",
-              borderColor: "var(--line-strong)",
-            }}
+            className={theme === "dark" ? "afw-btn-primary px-4 py-2 text-[12px] cursor-pointer" : "afw-btn-secondary px-4 py-2 text-[12px] cursor-pointer"}
           >
-            Dark — Ink &amp; Lime
+            Dark
           </button>
         </div>
       </section>
 
-      <section className="afw-panel p-4 space-y-3">
-        <h2 className="font-display font-bold text-xl uppercase">Data Source</h2>
+      {/* Data Source */}
+      <section className="afw-panel p-4 lg:p-5 space-y-3">
+        <h2 className="text-[14px] font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>
+          Data Source
+        </h2>
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setDataMode("live")}
-            className="px-4 py-2 rounded border text-[12px] font-semibold cursor-pointer"
-            style={{
-              backgroundColor: dataMode === "live" ? "var(--ink)" : "var(--panel-alt)",
-              color: dataMode === "live" ? "var(--panel)" : "var(--ink)",
-              borderColor: "var(--line-strong)",
-            }}
+            className={dataMode === "live" ? "afw-btn-primary px-4 py-2 text-[12px] cursor-pointer" : "afw-btn-secondary px-4 py-2 text-[12px] cursor-pointer"}
           >
             Live Security Engine (BFF)
           </button>
           <button
             type="button"
             onClick={() => setDataMode("preview")}
-            className="px-4 py-2 rounded border text-[12px] font-semibold cursor-pointer"
-            style={{
-              backgroundColor: dataMode === "preview" ? "var(--sec-ask)" : "var(--panel-alt)",
-              color: dataMode === "preview" ? "#0A0A0F" : "var(--ink)",
-              borderColor: "var(--line-strong)",
-            }}
+            className={dataMode === "preview" ? "afw-btn-primary px-4 py-2 text-[12px] cursor-pointer" : "afw-btn-secondary px-4 py-2 text-[12px] cursor-pointer"}
           >
             Illustrative Preview Fixtures
           </button>
         </div>
-        <div className="text-[11px]" style={{ color: "var(--muted)" }}>
-          All engine bearer tokens stay strictly inside the Next.js server-side BFF (`dashboard/.env.local`). Zero credentials are exposed to browser JavaScript or <code>localStorage</code>.
+        <div className="text-[12px]" style={{ color: "var(--muted)" }}>
+          Engine bearer tokens stay strictly inside the Next.js server-side BFF (<code>dashboard/.env.local</code>). Zero credentials are exposed to browser JavaScript or <code>localStorage</code>.
         </div>
       </section>
 
-      <section className="afw-panel p-4 space-y-3">
-        <h2 className="font-display font-bold text-xl uppercase">Safe UI Preferences</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-[11px]">
-          {[
-            { key: "desktopAlerts" as const, label: "Approval notifications", desc: "Highlight pending ASK decisions in the UI" },
-            { key: "compactApprovals" as const, label: "Compact approval layout", desc: "Denser approval cards for triage" },
-            { key: "showAdvisoryIntel" as const, label: "Show advisory threat intel", desc: "Read-only context (never overrides BLOCK)" },
-          ].map((item) => (
-            <label key={item.key} className="afw-panel-alt p-2.5 flex items-start gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={prefs[item.key]}
-                onChange={(e) => updatePref(item.key, e.target.checked)}
-                className="mt-0.5"
-              />
-              <div>
-                <div className="font-semibold">{item.label}</div>
-                <div className="text-[10px]" style={{ color: "var(--muted)" }}>{item.desc}</div>
-              </div>
-            </label>
-          ))}
+      {/* Personal Automation Boundaries */}
+      <section className="afw-panel p-4 lg:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[14px] font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>
+            Personal Automation Boundaries
+          </h2>
+          <Link href="/privacy" className="text-[12px] hover:underline" style={{ color: "var(--sec-trust)" }}>
+            Manage Device Privacy Grants →
+          </Link>
         </div>
-        <div className="text-[10px]" style={{ color: "var(--muted)" }}>
-          Stored locally in browser preferences only. Never contains credentials or alters policy enforcement.
-        </div>
-      </section>
-
-      <section className="afw-panel p-4 space-y-3">
-        <h2 className="font-display font-bold text-xl uppercase">Personal Automation Boundaries</h2>
-        <p className="text-[11px]" style={{ color: "var(--muted)" }}>
-          Control how much autonomy agents receive. Changing modes never weakens privacy BLOCK defaults (clipboard, keylogging, input monitoring, credentials, or exfiltration) or allows destructive actions automatically.
+        <p className="text-[12px]" style={{ color: "var(--muted)" }}>
+          Changing modes never weakens privacy BLOCK defaults (clipboard, keylogging, input monitoring, credentials, or exfiltration) or allows destructive actions automatically.
         </p>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-[11px]">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-[12px]">
           {(
             [
               {
@@ -246,132 +224,124 @@ export default function SettingsPage() {
                 key={item.id}
                 type="button"
                 disabled={boundaryBusy || dataMode !== "live"}
-                onClick={() => selectAutomationMode(item.id)}
-                className="afw-panel-alt p-3 text-left rounded border cursor-pointer disabled:opacity-60"
+                onClick={() => void selectAutomationMode(item.id)}
+                className="afw-panel-alt p-3.5 text-left rounded-lg border cursor-pointer disabled:opacity-60 space-y-1"
                 style={{
                   borderColor: active ? "var(--brand-accent)" : "var(--line-strong)",
                 }}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold">{item.title}</span>
-                  {active && <SecurityBadge label="ALLOW" />}
+                  {active && <HealthPill state="online" label="Active" />}
                 </div>
-                <div className="text-[10px] mt-1" style={{ color: "var(--muted)" }}>{item.desc}</div>
+                <div className="text-[11px]" style={{ color: "var(--muted)" }}>
+                  {item.desc}
+                </div>
               </button>
             );
           })}
         </div>
         {boundary && (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-[10px]" style={{ color: "var(--muted)" }}>
-            <div className="afw-panel-alt p-2">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-[11px]" style={{ color: "var(--muted)" }}>
+            <div className="afw-panel-alt p-2.5">
               <strong className="block" style={{ color: "var(--ink)" }}>Workspace</strong>
               {boundary.config.workspace_access}
             </div>
-            <div className="afw-panel-alt p-2">
+            <div className="afw-panel-alt p-2.5">
               <strong className="block" style={{ color: "var(--ink)" }}>Shell</strong>
               {boundary.config.shell_execution}
             </div>
-            <div className="afw-panel-alt p-2">
+            <div className="afw-panel-alt p-2.5">
               <strong className="block" style={{ color: "var(--ink)" }}>Steps Used</strong>
               {boundary.steps_used} / {boundary.config.max_scope_steps}
             </div>
-            <div className="afw-panel-alt p-2">
+            <div className="afw-panel-alt p-2.5">
               <strong className="block" style={{ color: "var(--ink)" }}>Destructive</strong>
               {boundary.config.destructive_actions.toUpperCase()}
             </div>
           </div>
         )}
-        {boundaryMsg && (
-          <div className="text-[11px]" style={{ color: "var(--ink)" }}>{boundaryMsg}</div>
-        )}
+        {boundaryMsg && <div role="status" className="text-[12px]">{boundaryMsg}</div>}
       </section>
 
-      <section className="afw-panel p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display font-bold text-xl uppercase">Device Privacy Guard</h2>
-          <SecurityBadge label={boundary ? "PROTECTED" : "UNVERIFIED"} />
-        </div>
-        <p className="text-[11px]" style={{ color: "var(--muted)" }}>
-          Effective verdicts enforced for sensitive device capabilities. Hard BLOCK defaults (clipboard, keylogging, input monitoring, credentials, exfiltration) cannot be weakened by automation modes.
-        </p>
-        {boundary?.config.effective_device_privacy &&
-        Object.keys(boundary.config.effective_device_privacy).length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-[11px]">
-            {Object.entries(boundary.config.effective_device_privacy)
-              .sort(([a], [b]) => a.localeCompare(b))
-              .map(([cap, verdict]) => (
-                <div
-                  key={cap}
-                  className="afw-panel-alt px-3 py-2 flex items-center justify-between gap-2"
-                >
-                  <span className="font-mono text-[10px] truncate">{cap}</span>
-                  <SecurityBadge label={verdict.toUpperCase()} />
-                </div>
-              ))}
-          </div>
-        ) : (
-          <div className="afw-panel-alt p-3 text-[11px]" style={{ color: "var(--muted)" }}>
-            Connect to a live Security Engine to inspect active Device Privacy Guard verdicts.
-          </div>
-        )}
-      </section>
-
-      <section className="afw-panel p-4 space-y-3">
-        <h2 className="font-display font-bold text-xl uppercase">Protected Security Core (Read-Only)</h2>
-        <div className="text-[11px]" style={{ color: "var(--muted)" }}>
-          Core enforcement invariants cannot be disabled from the dashboard UI:
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px]">
+      {/* Safe UI Preferences */}
+      <section className="afw-panel p-4 lg:p-5 space-y-3">
+        <h2 className="text-[14px] font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>
+          Notifications &amp; Display
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-[12px]">
           {[
-            "Deterministic ALLOW / ASK / BLOCK enforcement",
-            "HMAC-authenticated SQLite audit chain",
-            "Operator authentication & anti-self-approval",
-            "Fail-closed MCP proxy boundary (proxy-stdio)",
-          ].map((rule) => (
-            <div key={rule} className="afw-panel-alt p-2.5 flex items-center justify-between gap-2">
-              <span className="font-semibold">{rule}</span>
-              <SecurityBadge label="LOCKED" />
-            </div>
-          ))}
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-[10px]" style={{ color: "var(--muted)" }}>
-          <div className="afw-panel-alt p-2">
-            <strong className="block" style={{ color: "var(--ink)" }}>Authoritative</strong>
-            Wrapped MCP calls via <code>proxy-stdio</code>.
-          </div>
-          <div className="afw-panel-alt p-2">
-            <strong className="block" style={{ color: "var(--ink)" }}>Best-Effort</strong>
-            Native host hooks (subject to host timeouts/enablement).
-          </div>
-          <div className="afw-panel-alt p-2">
-            <strong className="block" style={{ color: "var(--ink)" }}>Not Supported</strong>
-            Direct unproxied OS apps or kernel-level capture.
-          </div>
-        </div>
-      </section>
-
-      <section className="afw-panel p-4 space-y-3">
-        <h2 className="font-display font-bold text-xl uppercase">Backend Capability Status</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px]">
-          {[
-            { label: "Health & Policy Metadata (/health)", ok: caps?.liveHealth, note: "Live API" },
-            { label: "Registered MCP Tools (/v1/tools)", ok: caps?.liveTools, note: "Live API" },
-            { label: "Sanitized Audit Feed (/v1/audit)", ok: caps?.liveAudit, note: "Requires admin token" },
-            { label: "Approval Queue & Mutations (/v1/approvals)", ok: caps?.liveApprovals, note: "Requires operator login" },
-            { label: "SecOps Inventory & Containment (/v1/secops)", ok: caps?.liveSecops, note: "Requires admin token" },
-            { label: "Provenance Graph API (/v1/provenance/{sid})", ok: caps?.liveProvenanceApi, note: "On-demand session lookup" },
-            { label: "Autonomous Task Orchestration (/v1/tasks)", ok: caps?.liveTaskOrchestration, note: "Governed multi-step execution API" },
-            { label: "Network Egress Observations (/v1/egress)", ok: caps?.liveNetworkEgressStream, note: "Live proxy egress feed" },
+            { key: "desktopAlerts" as const, label: "Approval notifications", desc: "Highlight pending ASK decisions in the UI" },
+            { key: "compactApprovals" as const, label: "Compact approval layout", desc: "Denser approval cards for triage" },
+            { key: "showAdvisoryIntel" as const, label: "Show advisory threat intel", desc: "Read-only context (never overrides BLOCK)" },
           ].map((item) => (
-            <div key={item.label} className="afw-panel-alt p-2.5 flex items-center justify-between gap-2">
+            <label key={item.key} className="afw-panel-alt p-3 flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={prefs[item.key]}
+                onChange={(e) => updatePref(item.key, e.target.checked)}
+                className="mt-1"
+              />
               <div>
                 <div className="font-semibold">{item.label}</div>
-                <div className="text-[10px]" style={{ color: "var(--muted)" }}>{item.note}</div>
+                <div className="text-[11px]" style={{ color: "var(--muted)" }}>{item.desc}</div>
               </div>
-              <SecurityBadge label={item.ok ? "ALLOW" : "UNVERIFIED"} />
-            </div>
+            </label>
           ))}
         </div>
+      </section>
+
+      {/* Collapsible Advanced Diagnostics */}
+      <section className="afw-panel overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowAdvanced((v) => !v)}
+          className="w-full px-5 py-3.5 flex items-center justify-between text-left cursor-pointer"
+        >
+          <span className="text-[13px] font-semibold uppercase tracking-wide" style={{ color: "var(--muted)" }}>
+            Advanced Diagnostics &amp; Protected Core
+          </span>
+          <ChevronDown className={`w-4 h-4 transition-transform ${showAdvanced ? "rotate-180" : ""}`} />
+        </button>
+
+        {showAdvanced && (
+          <div className="px-5 pb-5 space-y-4 border-t pt-4" style={{ borderColor: "var(--line)" }}>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[12px]">
+              {[
+                "Deterministic ALLOW / ASK / BLOCK enforcement",
+                "HMAC-authenticated SQLite audit chain",
+                "Operator authentication & anti-self-approval",
+                "Fail-closed MCP proxy boundary (proxy-stdio)",
+              ].map((rule) => (
+                <div key={rule} className="afw-panel-alt p-2.5 flex items-center justify-between gap-2">
+                  <span className="font-medium">{rule}</span>
+                  <HealthPill state="locked" label="Locked" />
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[12px]">
+              {[
+                { label: "Health & Policy Metadata (/health)", ok: caps?.liveHealth, note: "Live API" },
+                { label: "Registered MCP Tools (/v1/tools)", ok: caps?.liveTools, note: "Live API" },
+                { label: "Sanitized Audit Feed (/v1/audit)", ok: caps?.liveAudit, note: "Requires admin token" },
+                { label: "Approval Queue & Mutations (/v1/approvals)", ok: caps?.liveApprovals, note: "Requires operator login" },
+                { label: "SecOps Inventory & Containment (/v1/secops)", ok: caps?.liveSecops, note: "Requires admin token" },
+                { label: "Provenance Graph API (/v1/provenance/{sid})", ok: caps?.liveProvenanceApi, note: "On-demand session lookup" },
+                { label: "Governed Tasks (/v1/tasks)", ok: caps?.liveTaskOrchestration, note: "Live API" },
+                { label: "Network Egress (/v1/egress)", ok: caps?.liveNetworkEgressStream, note: "proxy_observed_only" },
+              ].map((item) => (
+                <div key={item.label} className="afw-panel-alt p-2.5 flex items-center justify-between gap-2">
+                  <div>
+                    <div className="font-medium text-[11px]">{item.label}</div>
+                    <div className="text-[10px]" style={{ color: "var(--muted)" }}>{item.note}</div>
+                  </div>
+                  <HealthPill state={item.ok ? "online" : "warn"} label={item.ok ? "Active" : "Unavailable"} />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
     </div>
   );

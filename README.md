@@ -2,30 +2,42 @@
 
 > **Know what influenced your AI. Control what it can do.**
 
-**AgentFirewall v1.0.0** is an agent-agnostic, deterministic data-provenance security layer and MCP reverse proxy that tracks what influenced an AI agent and enforces **ALLOW**, **ASK**, or **BLOCK** policies before sensitive tool calls execute. Advisory threat intelligence and behavioral signals never independently grant permission or override deterministic `BLOCK` decisions.
+**AgentFirewall v2.0.0** is an agent-agnostic, deterministic data-provenance security layer and MCP reverse proxy that tracks what influenced an AI agent and enforces **ALLOW**, **ASK**, or **BLOCK** policies before sensitive tool calls execute. Advisory threat intelligence and behavioral signals never independently grant permission or override deterministic `BLOCK` decisions.
 
 [![Python](https://img.shields.io/badge/Python-3.11%2B-1B5FD6?style=flat-square)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-0B7A4B?style=flat-square)](LICENSE)
-[![Version](https://img.shields.io/badge/Release-v1.0.0-0B7A4B?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Release-v2.0.0-0B7A4B?style=flat-square)](CHANGELOG.md)
 
-> **Coverage Note:** AgentFirewall protects tool calls routed through the local Security Engine, MCP reverse proxy, or installed agent hooks (Antigravity, Claude Code, Cursor). Direct unproxied SDK/CLI calls outside those boundaries are not intercepted. macOS is not claimed as supported in v1.0.0. See [docs/WINDOWS_AND_LINUX_INSTALL.md](docs/WINDOWS_AND_LINUX_INSTALL.md) for verified install, lifecycle, upgrade, repair, and uninstall instructions.
+> **Coverage Note:** AgentFirewall protects tool calls routed through the local Security Engine, MCP reverse proxy, or installed agent hooks (Antigravity verified live; Cursor & Claude Code include optional hardened `configure_hooks()` helpers — no Claude Code or Cursor Pro subscription is required). Direct unproxied SDK/CLI calls and native consumer mobile apps outside those boundaries are not intercepted. macOS is not supported. See [docs/WINDOWS_AND_LINUX_INSTALL.md](docs/WINDOWS_AND_LINUX_INSTALL.md) for verified install, lifecycle, upgrade, repair, and uninstall instructions.
+
+> **Official v2.0.0 Release & Architecture Docs:** Download `agentfirewall.exe` (**unsigned** Windows x64 binary — verify against `SHA256SUMS.txt`), Python wheel, and sdist from [GitHub Releases v2.0.0](https://github.com/Taint-Tracking-Firewalls-for-Agents/AgentFirewall/releases/tag/v2.0.0) (previous baseline: [v1.0.0](https://github.com/Taint-Tracking-Firewalls-for-Agents/AgentFirewall/releases/tag/v1.0.0)). Architecture docs: [Threat Model](docs/v2/THREAT_MODEL_V2.md) · [Crypto & PQC Readiness](docs/v2/CRYPTO_AND_PQC_READINESS.md) · [Privacy Guard Platform Matrix](docs/v2/PRIVACY_GUARD_PLATFORM_MATRIX.md) · [Consumer AI Feasibility](docs/v2/CONSUMER_AI_FEASIBILITY.md).
 
 ---
 
 <table>
   <tr>
     <td width="50%" align="center">
-      <strong>Light Theme (Mint &amp; Navy)</strong><br />
-      <img src="benchmarks/results/screenshot_desktop_light.png" alt="AgentFirewall Cockpit Dashboard — Light Theme" width="100%" />
+      <strong>Public Website — Motion Intro</strong><br />
+      <img src="docs/assets/website_intro.png" alt="AgentFirewall Public Website — Dark-Mode Vector Motion Intro" width="100%" />
     </td>
     <td width="50%" align="center">
-      <strong>Dark Theme (Ink &amp; Lime)</strong><br />
-      <img src="benchmarks/results/screenshot_desktop_dark.png" alt="AgentFirewall Cockpit Dashboard — Dark Theme" width="100%" />
+      <strong>Public Website — Hero &amp; Architecture</strong><br />
+      <img src="docs/assets/website_hero.png" alt="AgentFirewall Public Website — Dark Theme Hero and Four-Layer Architecture" width="100%" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <strong>Command Center — Light Theme</strong><br />
+      <img src="docs/assets/dashboard_light.png" alt="AgentFirewall Command Center Dashboard — Light Theme" width="100%" />
+    </td>
+    <td width="50%" align="center">
+      <strong>Command Center — Dark Theme</strong><br />
+      <img src="docs/assets/dashboard_dark.png" alt="AgentFirewall Command Center Dashboard — Dark Theme" width="100%" />
     </td>
   </tr>
 </table>
 <p align="center">
-  <em>AgentFirewall interactive dashboard in Light (Mint &amp; Navy) and Dark (Ink &amp; Lime) themes showing execution telemetry, scenario tracing, and tool-policy enforcement.</em>
+  <em>AgentFirewall public website (native dark-mode vector intro &amp; four-layer hero) and local Command Center dashboard (preview fixtures) tracing an indirect prompt injection from <code>External Issue (s2)</code> &rarr; <code>fetch_issue</code> &rarr; <code>run_shell [BLOCKED]</code>.</em>
 </p>
 
 ---
@@ -97,7 +109,12 @@ AgentFirewall shifts enforcement from *inspecting text intent* to *tracking data
 | **Hardened Provenance Verification (`v2`)** | Implemented | Replaces an earlier baseline provenance check (`v1`) with hardened provenance verification (`v2`) to reduce argument-spoofing and aliasing gaps. |
 | **Simulated Tool Sandbox** | Implemented (Mock) | Safe simulated execution for file operations, webpage reads, email outbox logging, HTTP POST logging, shell command logging, and deletion logging. |
 | **User-in-the-Loop Approval Hook** | Implemented (Callback) | Policy `ASK` verdicts invoke a configurable approval callback (`SimulatedUser` in benign benchmarks; auto-denied in Live Email Inbox). Interactive mid-run UI approval pop-ups are not yet implemented. |
-| **7-Page Streamlit Cockpit** | Implemented | Interactive dashboard ([live demo](https://agentfirewall.streamlit.app/?embed=true)) with Overview runner, Side-by-Side OFF vs. ON comparison, Agent Monitoring, Threat Detection, Break It lab, Live Email Inbox, Event Logs, and Policy overview. |
+| **Next.js Command Center (`dashboard/`)** | Implemented (Primary UI) | Local-only Next.js 16 + BFF cockpit with **Light** & **Dark** themes, responsive Provenance Execution Trace, searchable **Activity** log + Event Inspector drawer, **Privacy** grant/revoke page, **Approvals**, **Policies** (engine-resolved verdicts), **Security**, and **Settings**. Engine tokens stay strictly server-side in `dashboard/.env.local`. |
+| **Threat Intel & Hybrid Neural RAG** | Implemented (Advisory Only) | Offline-first **9-feed** HTTPS suite (`nvd`, `osv`, `cisa_kev`, `cwe`, `capec`, `mitre_attack`, `mitre_atlas`, `owasp_genai`, `owasp_top10`) via opt-in `agentfirewall intel-sync`, `intel-health`, and `intel-reindex`. Retrieval fuses **SQLite FTS5/BM25** + **local ONNX neural embeddings (`BAAI/bge-small-en-v1.5`, 384d)** via Reciprocal Rank Fusion (with offline subword fallback and explicit opt-in external `/embeddings`). Strictly advisory (`can_authorize: False`). |
+| **Standards PQC & Encrypted Keystore** | Implemented (`src/firewall/pqc.py`, `pqc_keystore.py`) | Native `cryptography>=48.0` **IETF X-Wing** (`ML-KEM-768 + X25519 + SHA3-256`), **FIPS 204 ML-DSA-65** (native `context` param) + **Ed25519** hybrid signatures, encrypted **PKCS#8/SPKI** keystore with rotation/expiry/revocation/compromise/backup/restore/migration, and bidirectional interop verified against independent `pqcrypto 1.0.0`. `SLH-DSA` (FIPS 205) unavailable in `cryptography 51.0.1`. |
+| **Consumer AI Web Extension (MV3)** | Implemented (`integrations/browser_extension/`) | Local-first Manifest V3 browser guard for **ChatGPT** (`chatgpt.com`, `chat.openai.com`), **Claude** (`claude.ai`), **Google Gemini** (`gemini.google.com`), and consumer **Microsoft Copilot** (`copilot.microsoft.com`, `copilot.com`) web UIs. Free & paid consumer accounts; no API keys or Claude Code required. Secret/PII/URL/injection/attachment checks, closed Shadow DOM, optional loopback metadata sync. Native mobile apps, enterprise M365 Copilot, GitHub Copilot IDE, and provider-side inference remain out of scope. |
+| **Remote HTTP MCP Transport** | Implemented | `StreamableHTTPMCPTransport` enforces SSRF filtering plus pre-connect DNS IP pinning while preserving TLS SNI and HTTP `Host` headers. |
+| **Legacy 7-Page Streamlit Cockpit (`app/`)** | Legacy / Demo | Earlier interactive benchmark cockpit ([live demo](https://agentfirewall.streamlit.app/?embed=true)) kept for scenario replays and Live Email Inbox sandbox inspection. |
 | **Dual Agent Evaluation** | Implemented | Supports both a deterministic offline `scripted` test harness and an OpenAI-compatible live LLM engine (configured for NVIDIA Nemotron 3.5 via OpenRouter with SHA-256 disk caching, retries, and request caps). |
 | **Live Email Inbox Scanner** | Real Read / Mock Action | **Important distinction:** Connects via SSL/IMAP to read real emails when credentials are configured, then evaluates the message inside the isolated **mock `Sandbox`** against synthetic local fixture data. **No real emails are sent and no host commands execute.** |
 | **Red-Team Fuzzer & Policy Verifier** | Implemented | Automated 109-case mutation test suite (`v1` vs. `v2`) and bounded exhaustive policy verification over the simulator model. |
@@ -157,7 +174,7 @@ To evaluate argument provenance handling beyond standard scenarios, `benchmarks/
 ### 3. Bounded Policy Verification & Unit Tests
 
 - **Bounded Simulator Verification (`benchmarks/verify_policy.py`):** Performs static policy linting alongside exhaustive sequence checks over the simulator model up to step horizon $k = 2$ (**2,048 sequences / 4,096 transitions** across Stages 1 and 2) with **0 specification violations**. This verifies internal consistency of the policy specification within bounded depth $k = 2$; it is not a full-program proof of the Python runtime.
-- **Automated Test Suite (`tests/` & `dashboard/`):** **386 unique Python tests** passed across supported platforms (Windows offline: `378 passed, 1 Linux-only skipped`; Windows live threat-intel: `7/7 passed`; Ubuntu 24.04/WSL2: `381 passed, 5 Windows-only skipped`; combined: **386 unique tests passed on their intended platforms**) and **Dashboard Vitest: `24/24 passed`** (alongside `tsc --noEmit` and `next build`). Includes concurrency isolation, workspace grants, automation boundaries, device privacy & OS-level isolation, audit log redaction/HMAC chaining, bounded context caps, mocked LLM behavior, safe IMAP/HTML parsing, and placeholder config checks. Passing tests validate the tested scenarios only and do not guarantee the absence of defects.
+- **Automated Test Suite (`tests/`, `dashboard/`, `integrations/browser_extension/`):** v1.0.0 baseline passed **386 unique Python tests**; v2.0.0 passes **472/472 unique Python tests** across supported platforms (Windows 10/11 x64: `471 passed, 1 Linux-only skipped, 0 failed` [`462` offline + `9/9` live intel]; Ubuntu 24.04/WSL2: `467 passed, 5 Windows-only skipped, 0 failed`; all 9 live threat-intel feeds pass on both platforms), **Dashboard Vitest: `24/24 passed`**, and **MV3 Browser Extension: `19/19 passed`** (plus real signed-in Chrome `159.0.8154.113` verification across all 4 consumer AI providers and Microsoft Edge unpacked load verification). Passing tests validate tested scenarios only and do not guarantee the absence of defects.
 
 ---
 
@@ -165,7 +182,7 @@ To evaluate argument provenance handling beyond standard scenarios, `benchmarks/
 
 AgentFirewall is designed to mitigate **indirect prompt injection leading to unauthorized tool use or data exfiltration** when an agent ingests untrusted external text during a session.
 
-Current v1.0.0 enforcement boundaries and limitations:
+Current v2.0.0 enforcement boundaries and limitations:
 
 - **Proxy vs. Unproxied Host Boundary:** Out-of-process protection covers MCP/tool traffic routed through AgentFirewall's standalone Security Engine (`src/proxy/server.py`) and wrapped stdio proxy (`proxy-stdio`), plus best-effort Antigravity `PreToolUse` hooks. Unproxied native OS applications remain outside the boundary (no kernel driver, privileged system service, or OS-wide hooks are installed).
 - **OS-Level Device Isolation:** Wrapped subprocesses apply Windows Job Object UI limits (`KILL_ON_JOB_CLOSE`, clipboard read/write denial verified via kernel readback, handle/desktop limits) with optional `CreateDesktopW` private desktops, or Linux/WSL2 `PR_SET_NO_NEW_PRIVS`, `RLIMIT_CORE=0`, Landlock ABI v1+, and x86_64 seccomp-BPF (`ptrace`/`process_vm_*` denied). Legacy benchmark demo tools in `src/agent/` still use a simulated local `Sandbox`.
@@ -193,7 +210,7 @@ cd Taint-Tracking-Firewalls-for-Agents
 python -m venv .venv
 # Windows:
 .venv\Scripts\activate
-# Linux (macOS is not supported in v1.0.0):
+# Linux (macOS is not supported in v2.0.0):
 # source .venv/bin/activate
 
 # Install the AgentFirewall package and `agentfirewall` CLI (editable for local development):
@@ -216,9 +233,21 @@ The module invocation `python -m proxy.cli --help` remains supported when `src` 
 
 > **MCP wrapper environment note:** `agentfirewall wrap` generates a client config command that invokes `python -m proxy.cli proxy-stdio` using the active Python interpreter (`sys.executable`). Install `agentfirewall` (`pip install -e .` or `pip install .`) into that Python environment before launching wrapped MCP servers.
 
-> **Platform testing note:** Local package and runtime verification was performed on Windows 10/11 (x64, Python 3.14) and Ubuntu 24.04 / WSL2 (including Linux kernel controls and Docker containers). macOS is not supported or tested in v1.0.0. The standalone Windows `agentfirewall.exe` is unsigned (no Microsoft Authenticode signature; antivirus and SmartScreen approval are not guaranteed).
+> **Platform testing note:** Local package and runtime verification was performed on Windows 10/11 (x64, Python 3.14) and Ubuntu 24.04 / WSL2 (including Linux kernel controls and Docker containers). macOS is not supported or tested in v2.0.0. The standalone Windows `agentfirewall.exe` is unsigned (no Microsoft Authenticode signature; antivirus and SmartScreen approval are not guaranteed).
 
-### Launch the Interactive Dashboard
+### Launch the Primary Command Center Dashboard (Next.js)
+
+```bash
+cd dashboard
+cp .env.example .env.local
+# Configure AGENTFIREWALL_TOKEN (and optionally AGENTFIREWALL_ADMIN_TOKEN) in dashboard/.env.local
+npm install
+npm run dev
+```
+
+Open `http://127.0.0.1:3000`. All engine bearer tokens stay strictly inside the Next.js server-side BFF.
+
+### Launch the Legacy Streamlit Benchmark Cockpit
 
 ```bash
 streamlit run app/app.py
@@ -295,7 +324,7 @@ AgentFirewall/
 ├── run_demo.py            # Quick CLI demonstration (firewall off vs. on)
 ├── live_email_listener.py # Standalone IMAP polling prototype using Sandbox execution
 ├── .env.example           # Placeholder environment configuration template
-├── pyproject.toml         # Package metadata (v1.0.0, MIT) and optional extras
+├── pyproject.toml         # Package metadata (v2.0.0, MIT) and optional extras
 ├── LICENSE                # MIT License
 ├── SECURITY.md            # Security policy & vulnerability disclosure guidance
 ├── THIRD_PARTY_NOTICES.md # Third-party attribution notices
@@ -327,7 +356,8 @@ AgentFirewall is licensed under the **MIT License**.
 - **Personal automation modes & Device Privacy Guard:** `assistive`, `supervised` (default), and `bounded` modes map directly to deterministic enforcement without loosening `BLOCK` rules. Defaults: `ASK` for single screenshot/screen capture, continuous screen recording, desktop streaming, camera, microphone, and accessibility/UI automation; `BLOCK` for clipboard reads, keystroke capture, general input monitoring, and unknown sensitive device access.
 - **Data inventory, retention & dependencies:** [docs/DATA_PRIVACY_INVENTORY.md](docs/DATA_PRIVACY_INVENTORY.md)
 - **Authoritative draft legal docs (legal review required):** [docs/legal/PRIVACY_POLICY.md](docs/legal/PRIVACY_POLICY.md) · [docs/legal/TERMS_OF_SERVICE.md](docs/legal/TERMS_OF_SERVICE.md)
-- **Contributing & changelog:** [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md)
+- **Contributing, conduct, citation & changelog:** [CONTRIBUTING.md](CONTRIBUTING.md) · [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) · [CITATION.cff](CITATION.cff) · [CHANGELOG.md](CHANGELOG.md)
+- **Consumer AI MV3 Browser Extension (free & paid web UIs):** [integrations/browser_extension/README.md](integrations/browser_extension/README.md) (ChatGPT, Claude, Google Gemini, consumer Microsoft Copilot `copilot.microsoft.com` / `copilot.com`)
 - **Release checklist:** [docs/V1_RELEASE_CHECKLIST.md](docs/V1_RELEASE_CHECKLIST.md) · [docs/audit/PHASE4_RELEASE_QUALIFICATION.md](docs/audit/PHASE4_RELEASE_QUALIFICATION.md)
 
 See [LICENSE](LICENSE) for full license terms. Third-party components and dependencies remain subject to their respective licenses. No Microsoft certification, antivirus approval, or 100% security guarantee is claimed.

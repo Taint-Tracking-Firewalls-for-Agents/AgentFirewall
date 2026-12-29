@@ -2,63 +2,85 @@
 
 :root,
 [data-theme="light"] {
-  --bg: #cdefe0;
-  --grid: rgba(10, 37, 64, 0.06);
+  --bg: #f8fbff;
+  --dot: rgba(15, 23, 42, 0.05);
   --panel: #ffffff;
-  --panel-alt: #eafbf3;
-  --ink: #0a2540;
-  --muted: #33536b;
-  --line: rgba(10, 37, 64, 0.18);
-  --line-strong: rgba(10, 37, 64, 0.34);
-  --sidebar-bg: #0b1d33;
+  --panel-alt: #f0f9f5;
+  --ink: #0a1020;
+  --muted: #3f4d63;
+  --line: rgba(15, 23, 42, 0.09);
+  --line-strong: rgba(15, 23, 42, 0.18);
+
+  --sidebar-bg: #0b1426;
   --sidebar-ink: #f1f5f9;
   --sidebar-muted: #94a3b8;
-  --sidebar-line: rgba(255, 255, 255, 0.14);
-  --sidebar-active-bg: #ffffff;
-  --sidebar-active-ink: #0a2540;
-  --brand-accent: #e11d48;
-  /* Security semantics — consistent across themes */
-  --sec-allow: #0b7a4b;
-  --sec-allow-soft: rgba(11, 122, 75, 0.11);
-  --sec-ask: #9a5b00;
-  --sec-ask-soft: rgba(154, 91, 0, 0.12);
+  --sidebar-line: rgba(255, 255, 255, 0.10);
+  --sidebar-active-bg: rgba(163, 230, 53, 0.14);
+  --sidebar-active-ink: #ffffff;
+  --sidebar-active-accent: #a3e635;
+
+  --brand-accent: #00a86b;
+  --brand-accent-soft: rgba(0, 168, 107, 0.12);
+  --brand-cta-bg: #047857;
+  --brand-cta-ink: #ffffff;
+  --brand-cta-border: #065f46;
+
+  /* Distinct security verdict palette (never overloaded for UI accents) */
+  --sec-allow: #059669;
+  --sec-allow-soft: rgba(5, 150, 105, 0.11);
+  --sec-ask: #d97706;
+  --sec-ask-soft: rgba(217, 119, 6, 0.12);
   --sec-block: #e11d48;
-  --sec-block-soft: rgba(225, 29, 72, 0.11);
-  --sec-trust: #1b5fd6;
-  --sec-trust-soft: rgba(27, 95, 214, 0.11);
-  --sec-unverified: #64748b;
-  --sec-unverified-soft: rgba(100, 116, 139, 0.12);
-  --panel-shadow: 0 2px 0 rgba(10, 37, 64, 0.08);
+  --sec-block-soft: rgba(225, 29, 72, 0.10);
+  --sec-trust: #2563eb;
+  --sec-trust-soft: rgba(37, 99, 235, 0.10);
+  --sec-taint: #ea580c;
+  --sec-taint-soft: rgba(234, 88, 12, 0.11);
+  --sec-unverified: #475569;
+  --sec-unverified-soft: rgba(71, 85, 105, 0.10);
+
+  --panel-shadow: 0 2px 10px -4px rgba(15, 23, 42, 0.08), 0 6px 20px -8px rgba(15, 23, 42, 0.05);
 }
 
 [data-theme="dark"] {
-  --bg: #0a0a0f;
-  --grid: rgba(244, 244, 250, 0.04);
-  --panel: #14141c;
-  --panel-alt: #1a1a24;
-  --ink: #f4f4fa;
-  --muted: #9b9bb0;
-  --line: rgba(244, 244, 250, 0.14);
-  --line-strong: rgba(244, 244, 250, 0.26);
-  --sidebar-bg: #14141c;
-  --sidebar-ink: #f4f4fa;
-  --sidebar-muted: #9b9bb0;
-  --sidebar-line: rgba(244, 244, 250, 0.12);
-  --sidebar-active-bg: #1a1a24;
-  --sidebar-active-ink: #f4f4fa;
-  --brand-accent: #c6f432;
-  /* Security semantics — NEVER use lime for BLOCK */
-  --sec-allow: #22c55e;
-  --sec-allow-soft: rgba(34, 197, 94, 0.14);
-  --sec-ask: #ffb84d;
-  --sec-ask-soft: rgba(255, 184, 77, 0.14);
-  --sec-block: #f43f5e;
-  --sec-block-soft: rgba(244, 63, 94, 0.15);
-  --sec-trust: #59a6ff;
-  --sec-trust-soft: rgba(89, 166, 255, 0.14);
-  --sec-unverified: #9b9bb0;
-  --sec-unverified-soft: rgba(155, 155, 176, 0.14);
-  --panel-shadow: 0 1px 0 rgba(0, 0, 0, 0.45);
+  --bg: #090d14;
+  --dot: rgba(148, 163, 184, 0.06);
+  --panel: #101622;
+  --panel-alt: #151c2c;
+  --ink: #f1f5f9;
+  --muted: #94a3b8;
+  --line: rgba(148, 163, 184, 0.13);
+  --line-strong: rgba(148, 163, 184, 0.25);
+
+  --sidebar-bg: #0b101a;
+  --sidebar-ink: #f1f5f9;
+  --sidebar-muted: #94a3b8;
+  --sidebar-line: rgba(148, 163, 184, 0.11);
+  --sidebar-active-bg: rgba(163, 230, 53, 0.11);
+  --sidebar-active-ink: #f8fafc;
+  --sidebar-active-accent: #a3e635;
+
+  --brand-accent: #a3e635;
+  --brand-accent-soft: rgba(163, 230, 53, 0.13);
+  --brand-cta-bg: rgba(163, 230, 53, 0.12);
+  --brand-cta-ink: #bef264;
+  --brand-cta-border: rgba(163, 230, 53, 0.45);
+
+  /* Security semantics — never use lime for BLOCK */
+  --sec-allow: #34d399;
+  --sec-allow-soft: rgba(52, 211, 153, 0.12);
+  --sec-ask: #fbbf24;
+  --sec-ask-soft: rgba(251, 191, 36, 0.13);
+  --sec-block: #fb7185;
+  --sec-block-soft: rgba(251, 113, 133, 0.14);
+  --sec-trust: #60a5fa;
+  --sec-trust-soft: rgba(96, 165, 250, 0.13);
+  --sec-taint: #fb923c;
+  --sec-taint-soft: rgba(251, 146, 60, 0.14);
+  --sec-unverified: #94a3b8;
+  --sec-unverified-soft: rgba(148, 163, 184, 0.12);
+
+  --panel-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.18);
 }
 
 html,
@@ -67,34 +89,126 @@ body {
   background-color: var(--bg);
   color: var(--ink);
   background-image:
-    linear-gradient(to right, var(--grid) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
-  background-size: 32px 32px;
-  font-family: "Martian Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    linear-gradient(to right, var(--dot) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--dot) 1px, transparent 1px);
+  background-size: 48px 48px;
+  font-family: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 .font-display {
-  font-family: "Big Shoulders Display", "Arial Narrow", "Roboto Condensed", sans-serif;
-  letter-spacing: 0.02em;
+  font-family: "Inter", "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.025em;
+}
+
+code,
+pre,
+.font-mono {
+  font-family: "Cascadia Code", "JetBrains Mono", "Consolas", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 .afw-panel {
   background-color: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
   box-shadow: var(--panel-shadow);
+  transition: transform 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
+}
+
+.afw-panel:hover {
+  border-color: color-mix(in srgb, var(--brand-accent) 38%, var(--line-strong));
+  box-shadow: var(--panel-shadow), 0 10px 28px -14px color-mix(in srgb, var(--brand-accent) 26%, transparent);
 }
 
 .afw-panel-alt {
   background-color: var(--panel-alt);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 8px;
 }
+
+.afw-btn-primary {
+  background-color: var(--brand-cta-bg);
+  color: var(--brand-cta-ink);
+  border: 1px solid var(--brand-cta-border);
+  border-radius: 8px;
+  font-weight: 600;
+  position: relative;
+  overflow: hidden;
+  transition: opacity 140ms ease, transform 140ms ease, box-shadow 180ms ease;
+}
+
+.afw-btn-primary:hover:not(:disabled) {
+  opacity: 0.94;
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px -10px color-mix(in srgb, var(--brand-accent) 55%, transparent);
+}
+
+.afw-btn-secondary {
+  background-color: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  font-weight: 500;
+  transition: background-color 120ms ease;
+}
+
+.afw-btn-secondary:hover:not(:disabled) {
+  background-color: var(--panel-alt);
+}
+
+/* ---- Motion Graphics (pure CSS, GPU-composited, reduced-motion safe) ---- */
+@keyframes afw-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes afw-scan-y {
+  0% { top: 8%; opacity: 0; }
+  15%, 85% { opacity: 0.9; }
+  100% { top: 92%; opacity: 0; }
+}
+
+@keyframes afw-ring-pulse {
+  0% { transform: scale(0.72); opacity: 0.85; }
+  100% { transform: scale(1.65); opacity: 0; }
+}
+
+@keyframes afw-logo-pop {
+  0% { transform: scale(0.75); opacity: 0; }
+  60% { transform: scale(1.04); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes afw-bar-fill {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(0%); }
+}
+
+@keyframes afw-pulse-ring {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand-accent) 60%, transparent); }
+  70% { box-shadow: 0 0 0 8px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+
+.afw-rise { animation: afw-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.afw-intro-scan { animation: afw-scan-y 2.4s cubic-bezier(0.45, 0, 0.55, 1) forwards; }
+.afw-intro-ring { animation: afw-ring-pulse 1.9s cubic-bezier(0.16, 1, 0.3, 1) infinite; }
+.afw-intro-ring-2 { animation-delay: 0.65s; }
+.afw-intro-logo { animation: afw-logo-pop 0.65s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.afw-intro-title { animation: afw-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.25s both; }
+.afw-intro-pills { animation: afw-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.55s both; }
+.afw-intro-bar { animation: afw-bar-fill 2.65s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.afw-beacon { animation: afw-pulse-ring 2.2s infinite; }
 
 @media (prefers-reduced-motion: reduce) {
   * {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+  .afw-panel:hover,
+  .afw-btn-primary:hover:not(:disabled) {
+    transform: none;
   }
 }

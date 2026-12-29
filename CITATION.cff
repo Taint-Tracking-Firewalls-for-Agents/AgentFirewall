@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+title: "AgentFirewall"
+message: "If you use AgentFirewall in security research or engineering evaluations, please cite it using the metadata below."
+type: software
+version: "2.0.0"
+date-released: "2026-12-29"
+license: MIT
+repository-code: "https://github.com/Taint-Tracking-Firewalls-for-Agents/AgentFirewall"
+authors:
+  - family-names: "Mallempudi"
+    given-names: "Mohan"
+  - family-names: "Appana"
+    given-names: "Vignesh Koustubha Dhar"
+keywords:
+  - ai-security
+  - prompt-injection
+  - taint-tracking
+  - data-provenance
+  - mcp
+  - post-quantum-cryptography

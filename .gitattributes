@@ -1,0 +1,4 @@
+# Ensure policy YAML files retain identical LF line endings across Windows and Linux
+# so SHA-256 fingerprints of policies/default.yaml and src/proxy/policies/default.yaml match.
+*.yaml text eol=lf
+*.yml text eol=lf

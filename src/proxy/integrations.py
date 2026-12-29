@@ -17,6 +17,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import shlex
 import stat
 import time
 from typing import Any, Iterator
@@ -679,6 +680,115 @@ class _MCPConfigAdapter(IntegrationAdapter):
 
     def rollback(self, *, config_path: Path, home_dir: Path, backup_path: Path | None = None) -> dict[str, Any]:
         return rollback_mcp_config(config_path=config_path, backup_path=backup_path, home_dir=home_dir)
+
+    def configure_hooks(
+        self,
+        *,
+        hooks_path: Path,
+        script_path: Path,
+        plugin_root: Path,
+        backup_root: Path,
+        python_executable: str | Path | None = None,
+        timeout_seconds: int = 10,
+        confirm: bool = False,
+    ) -> dict[str, Any]:
+        """Safely pin a verified Python interpreter inside Cursor/Claude hooks.json.
+
+        Mirrors AntigravityAdapter hardening: rejects symlink ancestors, checks path
+        containment, verifies backup SHA-256, preserves unrelated entries, enforces
+        >=10s host timeout margin, and replaces hooks.json atomically.
+        """
+        plugin_root = Path(plugin_root)
+        hooks_path = Path(hooks_path)
+        script_path = Path(script_path)
+        if not plugin_root.is_dir() or plugin_root.is_symlink():
+            return {"ok": False, "error": f"Invalid or symlinked plugin root: {plugin_root}"}
+        try:
+            _assert_no_symlink_ancestors_within(hooks_path, plugin_root, "hooks.json")
+            _assert_no_symlink_ancestors_within(script_path, plugin_root, "hook script")
+            resolved_py = _validate_interpreter_path(python_executable) if python_executable else _resolve_trusted_python_interpreter()
+        except (PermissionError, FileNotFoundError, ValueError) as exc:
+            return {"ok": False, "error": str(exc)}
+        if not hooks_path.is_file():
+            return {"ok": False, "error": f"hooks.json not found: {hooks_path}"}
+        if not script_path.is_file():
+            return {"ok": False, "error": f"hook script not found: {script_path}"}
+
+        raw_bytes = hooks_path.read_bytes()
+        try:
+            data = json.loads(raw_bytes.decode("utf-8"))
+        except Exception:
+            return {"ok": False, "error": "hooks.json is not valid UTF-8 JSON"}
+        if not isinstance(data, dict) or not isinstance(data.get("hooks"), dict):
+            return {"ok": False, "error": "hooks.json missing 'hooks' object"}
+
+        quoted_py = f'"{resolved_py}"' if os.name == "nt" else shlex.quote(resolved_py)
+        quoted_script = f'"{script_path.resolve()}"' if os.name == "nt" else shlex.quote(str(script_path.resolve()))
+        new_cmd = f"{quoted_py} {quoted_script}"
+        safe_timeout = max(10, int(timeout_seconds))
+        target_name = script_path.name
+        updated = 0
+
+        for entries in data["hooks"].values():
+            if not isinstance(entries, list):
+                continue
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    continue
+                if isinstance(entry.get("command"), str) and target_name in entry["command"]:
+                    entry["command"] = new_cmd
+                    entry["timeout"] = max(safe_timeout, int(entry.get("timeout", safe_timeout)))
+                    updated += 1
+                sub_hooks = entry.get("hooks")
+                if isinstance(sub_hooks, list):
+                    for sub in sub_hooks:
+                        if isinstance(sub, dict) and isinstance(sub.get("command"), str) and target_name in sub["command"]:
+                            sub["command"] = new_cmd
+                            sub["timeout"] = max(safe_timeout, int(sub.get("timeout", safe_timeout)))
+                            updated += 1
+
+        if updated == 0:
+            return {"ok": False, "error": f"No hook entries referencing {target_name} found in {hooks_path}"}
+
+        rendered = (json.dumps(data, indent=2) + "\n").encode("utf-8")
+        if rendered == raw_bytes:
+            return {
+                "ok": True,
+                "changed": False,
+                "dry_run": not confirm,
+                "interpreter": resolved_py,
+                "updated_entries": updated,
+            }
+        if not confirm:
+            return {
+                "ok": True,
+                "changed": True,
+                "dry_run": True,
+                "interpreter": resolved_py,
+                "updated_entries": updated,
+                "planned_command": new_cmd,
+                "timeout": safe_timeout,
+            }
+
+        backup_dir = Path(backup_root) / f"{self.integration_id}_hooks_{datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S')}"
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        if backup_dir.is_symlink():
+            return {"ok": False, "error": f"Refusing symlinked backup directory: {backup_dir}"}
+        backup_file = backup_dir / hooks_path.name
+        orig_sha = hashlib.sha256(raw_bytes).hexdigest()
+        backup_file.write_bytes(raw_bytes)
+        if hashlib.sha256(backup_file.read_bytes()).hexdigest() != orig_sha:
+            return {"ok": False, "error": "Backup SHA-256 verification failed; aborting write."}
+        _atomic_write_text(hooks_path, rendered.decode("utf-8"))
+        return {
+            "ok": True,
+            "changed": True,
+            "dry_run": False,
+            "interpreter": resolved_py,
+            "updated_entries": updated,
+            "backup_path": str(backup_file),
+            "backup_sha256": orig_sha,
+        }
 
 
 class ClaudeCodeAdapter(_MCPConfigAdapter):

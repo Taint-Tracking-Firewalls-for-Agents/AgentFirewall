@@ -1,4 +1,4 @@
-"""Opt-in bounded live validation harness for all 7 WS4 threat-intelligence sources.
+"""Opt-in bounded live validation harness for all 9 WS4/V2 threat-intelligence sources.
 
 Disabled by default so offline CI stays deterministic. Enable with:
     AGENTFIREWALL_RUN_LIVE_INTEL=1 pytest tests/test_live_intel_validation.py -q
@@ -23,18 +23,20 @@ pytestmark = pytest.mark.skipif(
     reason="Live threat-intel validation is opt-in (set AGENTFIREWALL_RUN_LIVE_INTEL=1).",
 )
 
-ALL_SEVEN_SOURCES = (
+ALL_NINE_SOURCES = (
     "nvd",
     "osv",
     "cisa_kev",
     "cwe",
+    "capec",
     "mitre_attack",
     "mitre_atlas",
     "owasp_genai",
+    "owasp_top10",
 )
 
 
-@pytest.mark.parametrize("source", ALL_SEVEN_SOURCES)
+@pytest.mark.parametrize("source", ALL_NINE_SOURCES)
 def test_live_intel_source_bounded_fetch(source: str):
     url = os.environ.get(f"AGENTFIREWALL_INTEL_URL_{source.upper()}") or DEFAULT_FEED_URLS[source]
     if source == "osv":
@@ -45,11 +47,13 @@ def test_live_intel_source_bounded_fetch(source: str):
             url=url,
             timeout=10.0,
         )
+    elif source == "capec":
+        raw = fetch_feed_json(source, url, timeout=15.0, max_bytes=16 * 1024 * 1024)
     elif source == "mitre_attack":
         raw = fetch_feed_json(source, url, timeout=20.0, max_bytes=64 * 1024 * 1024)
     elif source == "mitre_atlas":
         raw, _resolved_url = fetch_mitre_atlas_yaml(url, timeout=15.0)
-    elif source == "owasp_genai":
+    elif source in ("owasp_genai", "owasp_top10"):
         raw = fetch_feed_text(source, url, timeout=10.0)
     else:
         raw = fetch_feed_json(source, url, timeout=10.0)

@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>AgentFirewall Guard</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="header">
+    <div>
+      <div class="brand">AgentFirewall Guard</div>
+      <div class="sub">Consumer AI Protection · Local-first</div>
+    </div>
+    <span id="enginePill" class="pill ok">Local-only</span>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Guard sections">
+    <button class="tab active" type="button" role="tab" aria-selected="true" data-tab="providers">Providers</button>
+    <button class="tab" type="button" role="tab" aria-selected="false" data-tab="events">Events</button>
+    <button class="tab" type="button" role="tab" aria-selected="false" data-tab="privacy">Privacy</button>
+    <button class="tab" type="button" role="tab" aria-selected="false" data-tab="guide">Guide</button>
+  </nav>
+
+  <main>
+    <section id="tab-providers" class="panel active" role="tabpanel">
+      <label class="card row">
+        <div>
+          <div class="provider-name">Master Protection</div>
+          <div class="provider-meta">Single shared engine across all supported web UIs</div>
+        </div>
+        <input id="masterToggle" type="checkbox" checked aria-label="Enable AgentFirewall protection" />
+      </label>
+
+      <div class="stats">
+        <div class="stat"><div id="statProtected" class="num ok">4</div><div class="sub">Enabled</div></div>
+        <div class="stat"><div id="statBlocks" class="num block">0</div><div class="sub">Blocked</div></div>
+        <div class="stat"><div id="statAsks" class="num ask">0</div><div class="sub">Reviews</div></div>
+      </div>
+
+      <div id="providerList"></div>
+
+      <div class="btn-row">
+        <button id="openDashboardBtn" class="btn primary" type="button">Open Dashboard</button>
+        <button id="resetStatsBtn" class="btn" type="button">Reset Stats</button>
+      </div>
+    </section>
+
+    <section id="tab-events" class="panel" role="tabpanel">
+      <div class="row" style="margin-bottom:8px;">
+        <span class="sub">Recent local sanitized events (zero raw prompts)</span>
+        <button id="clearEventsBtn" class="link-btn" type="button">Clear</button>
+      </div>
+      <div id="eventList"></div>
+    </section>
+
+    <section id="tab-privacy" class="panel" role="tabpanel">
+      <div class="card">
+        <div class="pref-row">
+          <div>
+            <div class="pref-title">Secrets &amp; Credentials</div>
+            <div class="pref-desc">Always active when a provider is enabled.</div>
+          </div>
+          <input type="checkbox" checked disabled aria-label="Secrets always active" />
+        </div>
+        <label class="pref-row">
+          <div>
+            <div class="pref-title">Payment Cards &amp; SSNs</div>
+            <div class="pref-desc">Luhn-verified cards (BLOCK) and SSNs (ASK).</div>
+          </div>
+          <input id="prefPii" type="checkbox" checked />
+        </label>
+        <label class="pref-row">
+          <div>
+            <div class="pref-title">Email &amp; Phone Numbers</div>
+            <div class="pref-desc">Off by default to reduce routine chat prompts.</div>
+          </div>
+          <input id="prefContactPii" type="checkbox" />
+        </label>
+        <label class="pref-row">
+          <div>
+            <div class="pref-title">Suspicious URLs &amp; Exfiltration</div>
+            <div class="pref-desc">URL-decoded creds, IP links, punycode, markdown beacons.</div>
+          </div>
+          <input id="prefUrls" type="checkbox" checked />
+        </label>
+        <label class="pref-row">
+          <div>
+            <div class="pref-title">Prompt-Injection Directives</div>
+            <div class="pref-desc">Zero-width, homoglyph, and role-spoof detection.</div>
+          </div>
+          <input id="prefInjections" type="checkbox" checked />
+        </label>
+        <label class="pref-row">
+          <div>
+            <div class="pref-title">Base64 Payload Inspection</div>
+            <div class="pref-desc">Bounded local decoding of suspicious chunks.</div>
+          </div>
+          <input id="prefBase64" type="checkbox" checked />
+        </label>
+        <label class="pref-row">
+          <div>
+            <div class="pref-title">File &amp; Attachment Checks</div>
+            <div class="pref-desc">Blocks key files (.pem/.env); scans small text files locally.</div>
+          </div>
+          <input id="prefAttachments" type="checkbox" checked />
+        </label>
+        <label class="pref-row">
+          <div>
+            <div class="pref-title">Strict Mode (Block on ASK)</div>
+            <div class="pref-desc">Escalate caution notices to hard blocks.</div>
+          </div>
+          <input id="prefBlockOnAsk" type="checkbox" />
+        </label>
+      </div>
+
+      <div class="card">
+        <label class="row" style="cursor:pointer;">
+          <div>
+            <div class="pref-title">Sync with Local Engine (optional)</div>
+            <div class="pref-desc">Loopback only (127.0.0.1 / localhost). Metadata only.</div>
+          </div>
+          <input id="prefSyncEngine" type="checkbox" />
+        </label>
+        <input id="engineUrlInput" type="text" placeholder="http://127.0.0.1:8080" aria-label="Local engine URL" />
+        <input id="engineTokenInput" type="password" placeholder="Optional local engine bearer token" aria-label="Optional local engine token" />
+        <div class="btn-row">
+          <button id="saveEngineBtn" class="btn primary" type="button">Save &amp; Test</button>
+        </div>
+        <div id="syncMessage" class="sub" style="margin-top:6px;"></div>
+      </div>
+    </section>
+
+    <section id="tab-guide" class="panel" role="tabpanel">
+      <div class="step">
+        <strong>1. Zero subscriptions or API keys</strong>
+        Works with ordinary free and paid consumer accounts on ChatGPT, Claude, Google Gemini, and Microsoft Copilot web UIs.
+      </div>
+      <div class="step">
+        <strong>2. What is inspected (100% locally)</strong>
+        Pasted text, submitted prompts, suspicious URLs, obfuscated/encoded instructions, and browser-accessible file attachments.
+      </div>
+      <div class="step">
+        <strong>3. What is stored locally</strong>
+        Only your toggles, privacy preferences, counters, and sanitized event summaries (rule ID, verdict, timestamp). Never raw prompts, secrets, or files.
+      </div>
+      <div class="step">
+        <strong>4. Disable anytime</strong>
+        Switch off any individual provider or Master Protection in the Providers tab.
+      </div>
+      <div class="notice">
+        <strong>Honest scope limits:</strong> Protects supported browser web UIs only. Does not monitor browsing history, control provider backend inference, protect native mobile apps, or guarantee detection of every natural-language prompt injection.
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>No prompts leave browser</span>
+    <span id="versionLabel">v1.0.0</span>
+  </footer>
+
+  <script src="scanner.js"></script>
+  <script src="providers.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
