@@ -32,11 +32,10 @@ def test_registry_lists_all_four_providers_without_api_key_requirement() -> None
     assert PROVIDER_IDS == {"chatgpt", "claude", "gemini", "copilot"}
 
     by_id = {p["id"]: p for p in st["providers"]}
-    assert "https://chatgpt.com" in by_id["chatgpt"]["origins"]
-    assert "https://claude.ai" in by_id["claude"]["origins"]
-    assert "https://gemini.google.com" in by_id["gemini"]["origins"]
-    assert "https://copilot.microsoft.com" in by_id["copilot"]["origins"]
-    assert "https://copilot.com" in by_id["copilot"]["origins"]
+    assert set(by_id["chatgpt"]["origins"]) == {"https://chatgpt.com", "https://chat.openai.com"}
+    assert set(by_id["claude"]["origins"]) == {"https://claude.ai"}
+    assert set(by_id["gemini"]["origins"]) == {"https://gemini.google.com"}
+    assert set(by_id["copilot"]["origins"]) == {"https://copilot.microsoft.com", "https://copilot.com"}
     assert all(p["protection_state"] == "extension_ready" for p in st["providers"])
 
 
