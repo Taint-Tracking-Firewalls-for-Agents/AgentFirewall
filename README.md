@@ -250,21 +250,31 @@ All core checks, benchmarks, and the dashboard run offline with zero API keys. O
 
 ```text
 AgentFirewall/
+├── .github/                  # CI workflows, Dependabot, PR & issue templates
 ├── src/
-│   ├── firewall/      # Provenance v2, Guard, policies, PQC keystore, consumer AI store, threat intel & RAG
-│   ├── proxy/         # Security Engine REST API, MCP reverse proxy, OS isolation, lifecycle CLI
-│   ├── agent/         # Scripted & LLM agents, scenario suite, simulated Sandbox
-│   └── redteam/       # Adversarial mutation fuzzer
+│   ├── firewall/             # Provenance v2, Guard, policies, PQC keystore, consumer AI store, threat intel & RAG
+│   ├── proxy/                # Security Engine REST API, MCP reverse proxy, OS isolation, lifecycle CLI
+│   ├── agent/                # Scripted & LLM agents, scenario suite, simulated Sandbox
+│   └── redteam/              # Adversarial mutation fuzzer
 ├── integrations/
-│   └── browser_extension/  # MV3 Consumer AI Guard (Chrome & Edge, 19/19 tests)
-├── dashboard/         # Primary Next.js 16 Command Center (BFF auth, 24/24 Vitest)
-├── website/           # Public marketing, interactive demo & docs site (Vercel)
-├── benchmarks/        # Scenario suite, fuzzer, bounded verifier & saved reports
-├── tests/             # 472 unique Python tests (unit, integration, isolation, live intel)
-├── policies/          # Declarative YAML tool policies (default.yaml)
-├── deploy/            # Windows PowerShell & Linux/WSL2 systemd installers
-├── app/               # Legacy 7-page Streamlit cockpit
-└── docs/              # Architecture, threat model, PQC, install & privacy docs
+│   ├── antigravity/          # Verified PreToolUse hook & MCP config
+│   ├── browser_extension/    # MV3 Consumer AI Guard (Chrome & Edge, 19/19 tests)
+│   ├── claude-code/          # Optional hook helper
+│   └── cursor/               # Optional hook helper
+├── dashboard/                # Primary Next.js 16 Command Center (BFF auth, 24/24 Vitest)
+├── website/                  # Public website, interactive demo & docs (Vercel)
+├── benchmarks/               # Scenario suite, fuzzer, bounded verifier & saved reports
+├── tests/                    # 472 unique Python tests (unit, integration, isolation, live intel)
+├── policies/                 # Declarative YAML tool policies (default.yaml)
+├── deploy/                   # Windows, Linux/WSL2, Docker, nginx mTLS & seccomp configs
+├── docs/                     # Architecture, threat model, PQC, install, privacy & assets
+├── examples/                 # Standalone Nemotron reasoning API example
+├── app/                      # Legacy 7-page Streamlit cockpit
+├── run_demo.py               # Quick CLI attack vs. firewall demo
+├── live_email_listener.py    # Read-only IMAP polling prototype (mock Sandbox actions)
+├── pyproject.toml            # Package metadata (v2.0.0, MIT) & optional extras
+├── requirements.txt          # Pinned demo/dashboard dependencies
+└── SECURITY.md · CHANGELOG.md · CITATION.cff · CODE_OF_CONDUCT.md · CONTRIBUTING.md · LICENSE
 ```
 
 ---
