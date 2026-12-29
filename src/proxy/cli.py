@@ -713,7 +713,18 @@ def main(argv: list[str] | None = None) -> int:
                     secret_values=(token,),
                     preserve_newlines=True,
                 )
-                sys.stdout.write(json.dumps(safe_resp, ensure_ascii=True) + "\n")
+                wire_line = json.dumps(safe_resp, ensure_ascii=True)
+                # Final fail-closed guard on the MCP stdio JSON-RPC framing stream.
+                if token and len(token) >= 4 and token in wire_line:
+                    wire_line = json.dumps(
+                        {
+                            "jsonrpc": "2.0",
+                            "id": safe_resp.get("id") if isinstance(safe_resp, dict) else None,
+                            "error": {"code": -32005, "message": "Response blocked by output redaction guard"},
+                        },
+                        ensure_ascii=True,
+                    )
+                sys.stdout.write(wire_line + "\n")
                 sys.stdout.flush()
         finally:
             transport.close()
@@ -1158,7 +1169,7 @@ def main(argv: list[str] | None = None) -> int:
             )
         except ValueError as exc:
             print(
-                f"Startup configuration rejected ({type(exc).__name__}): verify distinct strong credentials and bind settings.",
+                f"Startup configuration rejected ({type(exc).__name__}): verify auth_token, distinct strong credentials, and bind settings.",
                 file=sys.stderr,
             )
             if exec_registry is not None:

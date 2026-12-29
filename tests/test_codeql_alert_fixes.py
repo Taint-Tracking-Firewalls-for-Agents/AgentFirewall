@@ -201,7 +201,8 @@ def test_engine_startup_error_scrubs_secrets_from_stderr(monkeypatch, tmp_path: 
     err = capsys.readouterr().err
     assert secret_tok not in err
     assert "Startup configuration rejected (ValueError):" in err
-    assert "verify distinct strong credentials" in err
+    assert "auth_token" in err
+    assert "distinct strong credentials" in err
 
 
 def test_engine_invalid_port_scrubs_secret_bearing_value(monkeypatch, tmp_path: Path, capsys):
