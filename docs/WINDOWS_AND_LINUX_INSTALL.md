@@ -1,4 +1,4 @@
-# AgentFirewall v1.0.0 — Windows & Linux/WSL2 Installation Guide
+# AgentFirewall v2.0.0 — Windows & Linux/WSL2 Installation Guide
 
 ## Supported Platforms
 
@@ -6,9 +6,9 @@
 |---|---|---|
 | Windows 10/11 (Python 3.11+) | Supported (verified locally) | `deploy/windows/install.ps1` |
 | Linux / WSL2 (Python 3.11+) | Supported (verified on Ubuntu 24.04 / WSL2 with Python 3.12) | `deploy/linux/install.sh` |
-| macOS | Not supported in v1.0.0 | — |
+| macOS | Not supported in v2.0.0 | — |
 
-> **Code-signing & trust note:** No Authenticode signing certificate, Microsoft certification, or antivirus vendor approval is included with `v1.0.0`. Windows installer scripts run as transparent PowerShell source, and standalone `agentfirewall.exe` binaries are distributed **unsigned** with SHA-256 checksums (`SHA256SUMS.txt`). Windows SmartScreen may warn on unsigned executables. Always verify the SHA-256 hash before execution:
+> **Code-signing & trust note:** No Authenticode signing certificate, Microsoft certification, or antivirus vendor approval is included with `v2.0.0`. Windows installer scripts run as transparent PowerShell source, and standalone `agentfirewall.exe` binaries are distributed **unsigned** with SHA-256 checksums (`SHA256SUMS.txt`). Windows SmartScreen may warn on unsigned executables. Always verify the SHA-256 hash before execution:
 > ```powershell
 > # Windows (PowerShell):
 > Get-FileHash .\agentfirewall.exe -Algorithm SHA256
@@ -28,7 +28,7 @@
 ```
 
 Optional flags:
-- `-WheelPath <path>` — install from a pre-built `agentfirewall-1.0.0-py3-none-any.whl`
+- `-WheelPath <path>` — install from a pre-built `agentfirewall-2.0.0-py3-none-any.whl`
 - `-InstallDir <dir>` — default: `%LOCALAPPDATA%\AgentFirewall`
 - `-HomeDir <dir>` — default: `%USERPROFILE%\.agentfirewall`
 - `-SkipInit` / `-SkipStart` — stage installation without initializing or starting the engine
@@ -59,9 +59,10 @@ Or install from a pre-built wheel with optional extras (`dashboard`, `signing`, 
 
 ```bash
 python3 -m venv "$HOME/.local/share/agentfirewall/venv"
-"$HOME/.local/share/agentfirewall/venv/bin/pip" install ./agentfirewall-1.0.0-py3-none-any.whl
+"$HOME/.local/share/agentfirewall/venv/bin/pip" install ./agentfirewall-2.0.0-py3-none-any.whl
 # Optional extras (only if needed):
-# pip install "agentfirewall[signing]"    # Ed25519 manifest verification (cryptography>=42.0)
+# pip install "agentfirewall[signing]"    # Standards PQC & keystore (cryptography>=48.0)
+# pip install "agentfirewall[rag]"        # Local ONNX neural RAG embeddings (fastembed>=0.10.0)
 # pip install "agentfirewall[dashboard]"  # Legacy Streamlit dashboard (streamlit, matplotlib)
 # pip install "agentfirewall[dev]"        # Test runner (pytest>=8.0)
 ```
