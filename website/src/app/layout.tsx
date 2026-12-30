@@ -6,6 +6,9 @@ export const metadata: Metadata = {
   title: "AgentFirewall — Know what influenced your AI. Control what it can do.",
   description:
     "Deterministic data-provenance security layer and MCP reverse proxy for AI agents. Local-first ALLOW, ASK, and BLOCK enforcement.",
+  verification: {
+    google: "Yvgaa8CT06VtPEwc56-yeJGoqs36WPGSOo8OGWdYA90",
+  },
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },

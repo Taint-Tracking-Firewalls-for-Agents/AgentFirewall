@@ -5,11 +5,12 @@
 AgentFirewall v2.0.0 is an open-source, local-first security layer for AI agents and browser-based AI chats. It tracks whether inputs came from the user (`TRUSTED`) or external content (`UNTRUSTED`) and enforces deterministic `ALLOW`, `ASK`, or `BLOCK` rules before sensitive tool calls run.
 
 [![Release v2.0.0](https://img.shields.io/badge/Release-v2.0.0-059669?style=flat-square)](https://github.com/Taint-Tracking-Firewalls-for-Agents/AgentFirewall/releases/tag/v2.0.0)
+[![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Live-059669?style=flat-square)](https://chromewebstore.google.com/detail/agentfirewall-guard-for-c/jcldobkfcieedfigjmpafenaachfjlei)
 [![Live Website](https://img.shields.io/badge/Website-Live-1B5FD6?style=flat-square)](https://agentfirewall-website.vercel.app/)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-059669?style=flat-square)](LICENSE)
 
-[Live Website](https://agentfirewall-website.vercel.app/) &nbsp;·&nbsp; [Download v2.0.0](https://github.com/Taint-Tracking-Firewalls-for-Agents/AgentFirewall/releases/tag/v2.0.0) &nbsp;·&nbsp; [Browser Extension](integrations/browser_extension/README.md) &nbsp;·&nbsp; [Architecture](#architecture) &nbsp;·&nbsp; [Results](#evaluation-and-results) &nbsp;·&nbsp; [Quickstart](#quickstart) &nbsp;·&nbsp; [Threat Model](docs/v2/THREAT_MODEL_V2.md)
+[Live Website](https://agentfirewall-website.vercel.app/) &nbsp;·&nbsp; [Chrome Web Store](https://chromewebstore.google.com/detail/agentfirewall-guard-for-c/jcldobkfcieedfigjmpafenaachfjlei) &nbsp;·&nbsp; [Download v2.0.0](https://github.com/Taint-Tracking-Firewalls-for-Agents/AgentFirewall/releases/tag/v2.0.0) &nbsp;·&nbsp; [Architecture](#architecture) &nbsp;·&nbsp; [Results](#evaluation-and-results) &nbsp;·&nbsp; [Quickstart](#quickstart) &nbsp;·&nbsp; [Threat Model](docs/v2/THREAT_MODEL_V2.md)
 
 > **Scope:** Protects tool calls routed through the local Security Engine, MCP reverse proxy, or installed agent hooks (Antigravity verified live; optional `configure_hooks()` helpers for Cursor and Claude Code). The MV3 browser extension protects ChatGPT, Claude, Google Gemini, and consumer Microsoft Copilot (`copilot.com`) locally without API keys. Unproxied OS apps, native mobile apps, and macOS are outside scope.
 
@@ -151,7 +152,7 @@ Running `v2` (`stage2`) against an unseen seed (`--seed 9999`) also produced **0
 - **Test suites:**
   - **Python:** **477/477 passed, 0 failed, 0 skipped** on **both** Windows 10/11 x64 and Ubuntu 24.04/WSL2 (including all 9 live threat-intel feeds and real OS reparse/isolation checks).
   - **Dashboard (Vitest):** `24/24 passed` (`0` warnings).
-  - **MV3 Browser Extension:** `21/21 passed` + live signed-in Chrome `159.0.8154.113` acceptance across ChatGPT, Claude, Gemini, and Copilot (`copilot.com`) + Edge unpacked load (Chrome Web Store submission `Pending review`).
+  - **MV3 Browser Extension:** `23/23 passed` + live signed-in Chrome `159.0.8154.113` acceptance across ChatGPT, Claude, Gemini, and Copilot (`copilot.com`) + Edge install. **Live on the [Chrome Web Store](https://chromewebstore.google.com/detail/agentfirewall-guard-for-c/jcldobkfcieedfigjmpafenaachfjlei)** (`v2.0.0` published; `v2.1.0` adds local `.pdf` text scanning and the shorter `AgentFirewall` name).
 
 ---
 
@@ -168,6 +169,9 @@ Grab the prebuilt assets from [GitHub Releases v2.0.0](https://github.com/Taint-
 
 ### Option B — Protect Consumer AI Chats (Chrome & Edge)
 
+**One-click install (Chrome & Edge):** Install directly from the **[Chrome Web Store](https://chromewebstore.google.com/detail/agentfirewall-guard-for-c/jcldobkfcieedfigjmpafenaachfjlei)** — no Developer Mode, no API keys, and `["storage"]` permission only.
+
+*For local development / unpacked loading:*
 1. Clone or download this repo.
 2. Open `chrome://extensions` (or `edge://extensions`) and enable **Developer mode**.
 3. Click **Load unpacked** and select `integrations/browser_extension/`.
@@ -258,7 +262,7 @@ AgentFirewall/
 │   └── redteam/              # Adversarial mutation fuzzer
 ├── integrations/
 │   ├── antigravity/          # Verified PreToolUse hook & MCP config
-│   ├── browser_extension/    # MV3 Consumer AI Guard (Chrome & Edge, 21/21 tests)
+│   ├── browser_extension/    # MV3 Consumer AI Guard (Chrome & Edge, 23/23 tests)
 │   ├── claude-code/          # Optional hook helper
 │   └── cursor/               # Optional hook helper
 ├── dashboard/                # Primary Next.js 16 Command Center (BFF auth, 24/24 Vitest)

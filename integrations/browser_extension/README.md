@@ -1,4 +1,6 @@
-# AgentFirewall Guard for Consumer AI (MV3 Browser Extension)
+# AgentFirewall (MV3 Browser Extension)
+
+[![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Live-059669?style=flat-square)](https://chromewebstore.google.com/detail/agentfirewall-guard-for-c/jcldobkfcieedfigjmpafenaachfjlei)
 
 Local-first Manifest V3 browser extension protecting ordinary **free and paid consumer accounts** on:
 
@@ -19,11 +21,15 @@ Local-first Manifest V3 browser extension protecting ordinary **free and paid co
 
 ## Install in Google Chrome or Microsoft Edge
 
+**Option 1 — One-click install (recommended):**  
+Install from the [Chrome Web Store](https://chromewebstore.google.com/detail/agentfirewall-guard-for-c/jcldobkfcieedfigjmpafenaachfjlei) (works on both **Google Chrome** and **Microsoft Edge** — Edge supports installing directly from the Chrome Web Store).
+
+**Option 2 — Load unpacked (for local dev / testing):**
 1. Open `chrome://extensions` (Chrome) or `edge://extensions` (Edge).
 2. Enable **Developer mode** (top-right / left toggle).
 3. Click **Load unpacked**.
 4. Select this directory: `integrations/browser_extension`.
-5. Pin **AgentFirewall Guard** in the toolbar to view providers, sanitized events, privacy preferences, and the onboarding guide.
+5. Pin **AgentFirewall** in the toolbar to view providers, sanitized events, privacy preferences, and the onboarding guide.
 
 ---
 
@@ -33,7 +39,7 @@ One shared security engine (`scanner.js`) runs across all four provider adapters
 - **Personal data (configurable):** Luhn-verified payment card numbers (`BLOCK`) and US SSNs (`ASK`). Contact PII (emails/phones) is **off by default** to minimize noise.
 - **Suspicious URLs & exfiltration:** Single/double URL-decoded credential params, direct IP URLs (excluding loopback), punycode (`xn--`), `javascript:`/`vbscript:`/`data:text/html`, and markdown image beacons.
 - **Prompt-injection & encoding bypasses:** Directives, role delimiters (`<|im_start|>system`, `<<SYS>>`), zero-width/BiDi stripping, NFKC + Cyrillic/Greek homoglyph folding, and bounded base64 decoding.
-- **File attachments (where browser access permits):** Blocks key/credential files (`.env`, `.pem`, `.key`, `id_rsa`, `credentials.json`), warns on risky executables/archives, locally scans small text files (`<=256 KiB`), extracts & scans **`.docx`** XML text locally (zero external deps, zip-bomb capped at 10 MiB compressed / 256 KiB decompressed), and checks up to **25 files per batch** (warns with `ASK` if more than 25 are dropped at once).
+- **File attachments (where browser access permits):** Blocks key/credential files (`.env`, `.pem`, `.key`, `id_rsa`, `credentials.json`), warns on risky executables/archives, locally scans small text files (`<=256 KiB`), extracts & scans **`.docx`** XML text and **`.pdf`** text streams locally (`v2.1.0`, zero external deps, bomb-capped at 10 MiB compressed / 256 KiB decompressed; honest `ASK` warning for encrypted, scanned/image-only, or malformed files), and checks up to **25 files per batch**.
 - **Safe approvals & redaction:** `ASK` verdicts pause submission with Cancel, Redact, or a **15-second single-use** Send-once confirmation (bound to the exact prompt text).
 
 ---
@@ -50,7 +56,7 @@ One shared security engine (`scanner.js`) runs across all four provider adapters
 - Protects supported **browser web UIs only**.
 - Does **not** intercept native consumer mobile apps (iOS/Android) or unproxied desktop apps.
 - Does **not** see or control external provider backend inference.
-- Does **not** parse `.pdf`, `.pptx`, `.xlsx`, or image attachments in-browser; sensitive files are blocked by filename/extension (`.docx` XML text IS extracted and scanned locally up to 256 KiB decompressed).
+- Does **not** parse `.pptx`, `.xlsx`, scanned image-only PDFs, or image attachments in-browser; sensitive files are blocked by filename/extension (`.docx` XML text and uncompressed/`FlateDecode` `.pdf` text streams are extracted and scanned locally up to 256 KiB decompressed).
 - Consumer Microsoft Copilot's rich-text editor (`copilot.com`) blocks automatic deletion of pasted text — the extension highlights it and instructs you to press `Ctrl+A` then `Backspace`/`Delete` before sending.
 - Does **not** guarantee detection of every natural-language prompt injection.
 
@@ -63,4 +69,4 @@ cd integrations/browser_extension
 node --test scanner.test.mjs
 ```
 
-All **19/19** automated tests pass, covering provider routing, anti-spoofing, simulated DOM adapters across all four providers, shared scanner rules, encoding/Unicode bypasses, attachment checks, sanitized metadata guarantees, MV3 least-privilege boundaries, and `content.js`/`popup.js`/`service_worker.js` safety invariants. Signed-in live verification passed in **Chrome `159.0.8154.113`** across all four consumer providers (plus unpacked load verification in **Microsoft Edge**).
+All **23/23** automated tests pass, covering provider routing, anti-spoofing, simulated DOM adapters across all four providers, shared scanner rules, encoding/Unicode bypasses, `.docx` and `.pdf` local extraction, attachment checks, sanitized metadata guarantees, MV3 least-privilege boundaries, and `content.js`/`popup.js`/`service_worker.js` safety invariants. Signed-in live verification passed in **Chrome `159.0.8154.113`** across all four consumer providers (plus unpacked load verification in **Microsoft Edge**).
