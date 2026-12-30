@@ -103,8 +103,8 @@ const HOW_TO_USE = [
     title: "Everyday Consumer AI Chat",
     badge: "No API keys needed",
     icon: Globe,
-    desc: "Load the local-first AgentFirewall Guard Chrome extension to block leaked API keys, payment cards, risky attachments, and prompt injections directly in ChatGPT, Claude, Gemini, and Copilot.",
-    cmd: "integrations/browser_extension (Chrome MV3)",
+    desc: "Install AgentFirewall directly from the Chrome Web Store to block leaked API keys, payment cards, risky attachments (.docx & .pdf), and prompt injections in ChatGPT, Claude, Gemini, and Copilot.",
+    cmd: "https://chromewebstore.google.com/detail/agentfirewall-guard-for-c/jcldobkfcieedfigjmpafenaachfjlei",
   },
   {
     step: "02",
@@ -127,13 +127,13 @@ const HOW_TO_USE = [
 const ROADMAP = [
   {
     phase: "Now",
-    title: "Hardened Local-First Core & 4-Provider Guard",
-    desc: "472/472 cross-platform Python tests passing, 19/19 extension tests, 24/24 dashboard Vitest, and real signed-in Chrome 159 verification across ChatGPT, Claude, Gemini, and Copilot.",
+    title: "Hardened Local-First Core & Chrome Web Store Live",
+    desc: "481/481 Windows Python tests passing, 23/23 extension tests, 24/24 dashboard Vitest, live on the Chrome Web Store, and real signed-in Chrome 159 verification across ChatGPT, Claude, Gemini, and Copilot.",
   },
   {
     phase: "Next",
-    title: "Chrome Web Store & Free OSS Code Signing",
-    desc: "Publish AgentFirewall Guard for one-click install without Chrome Developer Mode, and apply for free SignPath Foundation Authenticode signing for Windows releases.",
+    title: "Local PDF Extension Update & Live Multi-Model Benchmarks",
+    desc: "Ship AgentFirewall v2.1.0 to the Chrome Web Store with local .pdf scanning, complete 36/36 multi-model live LLM evaluations, and reapply for SignPath Foundation OSS signing as community traction grows.",
   },
   {
     phase: "Ahead",
