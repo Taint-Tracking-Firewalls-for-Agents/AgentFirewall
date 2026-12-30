@@ -24,7 +24,7 @@ AgentFirewall v2.0.0 is an open-source, local-first security layer for AI agents
 | **Provenance Fuzzing (`v2` vs `v1`)** | **0 / 109 bypasses** | Down from 21 bypasses & 6 false blocks in `v1` (`stage2`) |
 | **Guard Overhead** | **0.050 ms / call** | Mean latency across 71 checks (`stage2`) |
 | **Bounded Policy Check** | **0 violations** | Exhaustive simulator model to depth $k = 2$ (4,096 transitions) |
-| **Automated Tests** | **472 Python · 24 Vitest · 19 MV3** | Windows 10/11 x64 & Ubuntu 24.04 / WSL2 |
+| **Automated Tests** | **477 Python · 24 Vitest · 21 MV3** | `0` failed, `0` skipped (Windows 10/11 x64 & Ubuntu 24.04 / WSL2) |
 | **Consumer AI Extension** | **4 / 4 web UIs verified** | Signed-in Chrome `159.0.8154.113` + Edge unpacked load |
 
 *Controlled benchmark results validate policy and provenance mechanics inside a simulated sandbox. They do not guarantee immunity against every prompt-injection attack.*
@@ -105,7 +105,7 @@ Two enforcement modes let operators balance strictness and usability:
 | **Next.js 16 Command Center (`dashboard/`)** | Primary UI | Dark/light themes (WCAG AA), motion intro, Provenance Trace, Activity Event Inspector, `/v1/approvals` (anti-self-approval), Privacy grant/revoke, Settings. Engine tokens stay in `dashboard/.env.local`. |
 | **Public Website (`website/`)** | Docs / Demo | Live at [agentfirewall-website.vercel.app](https://agentfirewall-website.vercel.app/) with interactive provenance scenarios, extension instructions, and honest scope disclosures. |
 | **Threat Intel & Hybrid Neural RAG** | Advisory Only | 9 SSRF-safe feeds (`nvd`, `osv`, `cisa_kev`, `cwe`, `capec`, `mitre_attack`, `mitre_atlas`, `owasp_genai`, `owasp_top10`). SQLite FTS5/BM25 + local ONNX `BAAI/bge-small-en-v1.5` (384d) fused via RRF (`can_authorize: false`). |
-| **Standards PQC & Encrypted Keystore** | Crypto | `cryptography>=48.0` IETF X-Wing (`ML-KEM-768 + X25519 + SHA3-256`), FIPS 204 `ML-DSA-65` + Ed25519 hybrid signatures, encrypted PKCS#8/SPKI keystore with rotation/expiry/revocation/backup/restore. Verified bidirectional interop against `pqcrypto 1.0.0`. `SLH-DSA` unavailable in `cryptography 51.0.1`. |
+| **Standards PQC & Encrypted Keystore** | Crypto | `cryptography>=51.0.1` IETF X-Wing (`ML-KEM-768 + X25519 + SHA3-256`), FIPS 204 `ML-DSA-65` + Ed25519 hybrid signatures, encrypted PKCS#8/SPKI keystore with rotation/expiry/revocation/backup/restore. Verified bidirectional interop against `pqcrypto 1.0.0`. `SLH-DSA` unavailable in `cryptography 51.0.1`. |
 | **Benchmark Harness & Red-Team Fuzzer** | Research | 24 attacks + 12 benign tasks (`scripted` & OpenAI-compatible `llm` modes), 109-case mutation fuzzer (`v1` vs `v2`), bounded `k=2` policy verifier. |
 | **Legacy Streamlit Cockpit (`app/`)** | Legacy / Demo | Earlier 7-page benchmark UI and read-only IMAP email sandbox (`Real Read / Mock Action` — no real emails sent). |
 
@@ -149,9 +149,9 @@ Running `v2` (`stage2`) against an unseen seed (`--seed 9999`) also produced **0
 
 - **Policy model check (`benchmarks/verify_policy.py --k 2`):** Static policy lint plus exhaustive check over 2,048 sequences / 4,096 transitions (Stages 1 & 2) with **0 violations**. This covers the bounded simulator model, not a full-program proof of the Python runtime.
 - **Test suites:**
-  - **Python:** 472/472 unique tests passing across supported platforms (Windows 10/11 x64: `471 passed, 1 Linux-only skipped`; Ubuntu 24.04/WSL2: `467 passed, 5 Windows-only skipped`; all 9 live threat-intel feeds pass on both).
-  - **Dashboard (Vitest):** `24/24 passed`.
-  - **MV3 Browser Extension:** `19/19 passed` + live signed-in Chrome `159.0.8154.113` acceptance across ChatGPT, Claude, Gemini, and Copilot (`copilot.com`) + Edge unpacked load.
+  - **Python:** **477/477 passed, 0 failed, 0 skipped** on **both** Windows 10/11 x64 and Ubuntu 24.04/WSL2 (including all 9 live threat-intel feeds and real OS reparse/isolation checks).
+  - **Dashboard (Vitest):** `24/24 passed` (`0` warnings).
+  - **MV3 Browser Extension:** `21/21 passed` + live signed-in Chrome `159.0.8154.113` acceptance across ChatGPT, Claude, Gemini, and Copilot (`copilot.com`) + Edge unpacked load (Chrome Web Store submission `Pending review`).
 
 ---
 
@@ -239,7 +239,7 @@ All core checks, benchmarks, and the dashboard run offline with zero API keys. O
 - **Enforcement boundary:** Protects tool traffic routed through the Security Engine, MCP proxy (`proxy-stdio`), or installed agent hooks, plus supported consumer AI web UIs via the MV3 extension. Unproxied native OS apps, raw SDK calls, and native iOS/Android mobile apps are outside scope (no kernel driver or system service is installed).
 - **Platform support:** Verified on Windows 10/11 x64 and Ubuntu 24.04 / WSL2. macOS is not supported in v2.0.0.
 - **Unsigned Windows binary:** `agentfirewall.exe` carries no Microsoft Authenticode signature (`NotSigned`). SmartScreen may warn; verify checksums in `SHA256SUMS.txt` or install via wheel/source.
-- **Browser editor & attachment limits:** Consumer Microsoft Copilot's rich-text editor blocks automatic deletion of pasted secrets (text is highlighted; press `Ctrl+A` then `Backspace`/`Delete`). Binary attachments (`.pdf`, `.docx`, images) are not parsed in-browser; sensitive extensions (`.env`, `.pem`, `.key`, etc.) are blocked by filename.
+- **Browser editor & attachment limits:** Consumer Microsoft Copilot's rich-text editor blocks automatic deletion of pasted secrets (text is highlighted; press `Ctrl+A` then `Backspace`/`Delete`). `.docx` XML text is extracted and scanned locally (zip-bomb capped at `10 MiB` compressed / `256 KiB` decompressed); `.pdf`, `.pptx`, `.xlsx`, and image attachments are not parsed in-browser, and sensitive extensions (`.env`, `.pem`, `.key`, etc.) are blocked by filename.
 - **Actions, not factual accuracy:** AgentFirewall governs tool execution and channel provenance, not whether external text is truthful. Security still depends on the host harness labeling external inputs `UNTRUSTED`.
 - **Advisory components & PQC gap:** Threat-intel feeds and ONNX neural RAG never grant permissions or override `BLOCK`. `SLH-DSA` (FIPS 205) is unavailable in `cryptography 51.0.1`.
 - **Live email scanner distinction:** `live_email_listener.py` and the legacy Streamlit inbox view read real IMAP messages when configured, then run tool calls inside the mock `Sandbox`. No real emails are sent and no host commands execute.
@@ -258,13 +258,13 @@ AgentFirewall/
 │   └── redteam/              # Adversarial mutation fuzzer
 ├── integrations/
 │   ├── antigravity/          # Verified PreToolUse hook & MCP config
-│   ├── browser_extension/    # MV3 Consumer AI Guard (Chrome & Edge, 19/19 tests)
+│   ├── browser_extension/    # MV3 Consumer AI Guard (Chrome & Edge, 21/21 tests)
 │   ├── claude-code/          # Optional hook helper
 │   └── cursor/               # Optional hook helper
 ├── dashboard/                # Primary Next.js 16 Command Center (BFF auth, 24/24 Vitest)
 ├── website/                  # Public website, interactive demo & docs (Vercel)
 ├── benchmarks/               # Scenario suite, fuzzer, bounded verifier & saved reports
-├── tests/                    # 472 unique Python tests (unit, integration, isolation, live intel)
+├── tests/                    # 477 Python tests (0 skipped on Win & Ubuntu/WSL2)
 ├── policies/                 # Declarative YAML tool policies (default.yaml)
 ├── deploy/                   # Windows, Linux/WSL2, Docker, nginx mTLS & seccomp configs
 ├── docs/                     # Architecture, threat model, PQC, install, privacy & assets
