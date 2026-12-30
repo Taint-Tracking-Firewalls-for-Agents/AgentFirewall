@@ -79,10 +79,19 @@ export default function DocsPage() {
 
         <div className="space-y-3">
           <div>
-            <div className="font-semibold mb-1">1. Install &amp; initialize local secrets</div>
-            <pre className="afw-alt p-3 overflow-x-auto text-[12px]">{`pip install agentfirewall
+            <div className="font-semibold mb-1">1. Install from GitHub Releases (not yet on PyPI) &amp; initialize</div>
+            <pre className="afw-alt p-3 overflow-x-auto text-[12px]">{`# Option A: verified v2.0.0 wheel from GitHub Releases
+pip install https://github.com/Taint-Tracking-Firewalls-for-Agents/AgentFirewall/releases/download/v2.0.0/agentfirewall-2.0.0-py3-none-any.whl
+
+# Option B: install from source
+git clone https://github.com/Taint-Tracking-Firewalls-for-Agents/AgentFirewall.git
+cd AgentFirewall && pip install -e .
+
 agentfirewall init
 agentfirewall doctor`}</pre>
+            <p className="text-[12px] mt-1" style={{ color: "var(--muted)" }}>
+              Do <strong>not</strong> run bare <code>pip install agentfirewall</code> — this project is not published on PyPI under that name (unrelated packages exist on PyPI).
+            </p>
           </div>
           <div>
             <div className="font-semibold mb-1">2. Start the Security Engine (localhost only)</div>
@@ -108,7 +117,7 @@ agentfirewall status`}</pre>
           <a href={RELEASE_URL} target="_blank" rel="noreferrer" className="underline font-semibold" style={{ color: "var(--sec-trust)" }}>
             GitHub Releases v2.0.0
           </a>
-          . The EXE is currently <strong>unsigned</strong> (no Microsoft Authenticode signature yet) — verify its checksum before running:
+          . The EXE is currently <strong>unsigned</strong> (no Microsoft Authenticode publisher signature yet — SHA-256 checksums and Ed25519 release manifests verify file integrity only, not OS publisher identity). Verify its checksum before running:
         </p>
         <pre className="afw-alt p-3 overflow-x-auto text-[12px]">{`Get-FileHash -Algorithm SHA256 agentfirewall.exe
 .\\agentfirewall.exe self-test`}</pre>

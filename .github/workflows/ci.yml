@@ -35,6 +35,23 @@ jobs:
       - name: Run bounded policy verification
         run: python benchmarks/verify_policy.py --k 2
 
+      - name: Verify CycloneDX SBOM freshness and install docs
+        run: |
+          python scripts/generate_sboms.py --check
+          python - <<'PY'
+          from pathlib import Path
+          import re
+
+          bad = []
+          pat = re.compile(r"\bpip\s+install\s+agentfirewall(?:\s|$|\"|'|\`|&&|;)")
+          for target in [Path("README.md"), *Path("website/src").rglob("*.tsx")]:
+              if target.is_file() and pat.search(target.read_text(encoding="utf-8")):
+                  bad.append(str(target))
+          if bad:
+              raise SystemExit(f"Forbidden bare 'pip install agentfirewall' found in: {bad}")
+          print("INSTALL_DOCS_OK")
+          PY
+
       - name: Run Semgrep static security checks
         run: |
           pip install --no-cache-dir "semgrep==1.189.0"

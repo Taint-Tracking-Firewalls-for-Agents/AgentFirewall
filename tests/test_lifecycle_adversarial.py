@@ -112,11 +112,24 @@ def test_symlink_runtime_file_rejected(tmp_path: Path) -> None:
     link = tmp_path / "link.json"
     try:
         link.symlink_to(target)
+        is_junction = False
     except OSError:
-        pytest.skip("Windows symlink privilege unavailable in this session")
+        if os.name != "nt":
+            raise
+        import _winapi
 
-    with pytest.raises(PermissionError, match="symlink"):
-        _reject_symlink(link)
+        real_dir = tmp_path / "real_dir"
+        real_dir.mkdir()
+        link = tmp_path / "link_junction"
+        _winapi.CreateJunction(str(real_dir), str(link))
+        is_junction = True
+
+    try:
+        with pytest.raises(PermissionError, match=r"symlink|junction|reparse"):
+            _reject_symlink(link)
+    finally:
+        if is_junction and link.exists():
+            link.unlink()
 
 
 def test_antigravity_repair_scripts_backs_up_and_preserves_disabled_state(tmp_path: Path) -> None:

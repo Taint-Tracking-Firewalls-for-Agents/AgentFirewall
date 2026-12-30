@@ -112,7 +112,7 @@ const HOW_TO_USE = [
     badge: "Python 3.11+ · Win & Linux",
     icon: Terminal,
     desc: "Initialize secure local storage, start the Security Engine, wrap stdio MCP configurations with default-deny schema pinning, and verify actual proxy coverage.",
-    cmd: "pip install agentfirewall && agentfirewall init",
+    cmd: "pip install https://github.com/Taint-Tracking-Firewalls-for-Agents/AgentFirewall/releases/download/v2.0.0/agentfirewall-2.0.0-py3-none-any.whl",
   },
   {
     step: "03",
@@ -144,7 +144,8 @@ const ROADMAP = [
 
 export default function HomePage() {
   const [copied, setCopied] = useState(false);
-  const installCmd = "pip install agentfirewall && agentfirewall init";
+  const installCmd =
+    "pip install https://github.com/Taint-Tracking-Firewalls-for-Agents/AgentFirewall/releases/download/v2.0.0/agentfirewall-2.0.0-py3-none-any.whl";
 
   async function handleCopy() {
     try {

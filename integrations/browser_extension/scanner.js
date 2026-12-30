@@ -74,6 +74,175 @@
     ".rs", ".java", ".cs", ".cpp", ".c", ".h", ".rb", ".php", ".html", ".css",
   ]);
 
+  const DOCX_EXTENSIONS = new Set([".docx"]);
+  const MAX_DOCX_ARCHIVE_BYTES = 10 * 1024 * 1024; // 10 MiB compressed limit
+  const MAX_DOCX_ENTRIES = 128;
+  const MAX_DOCX_DECOMPRESSED_BYTES = MAX_ATTACHMENT_BYTES; // 256 KiB total hard cap (anti zip-bomb)
+  const DOCX_TEXT_ENTRY_RE = /^word\/(?:document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$/i;
+
+  function decodeXmlEntities(xml) {
+    return String(xml || "")
+      .replace(/<\/w:p>/gi, "\n")
+      .replace(/<w:tab[^>]*\/>/gi, "\t")
+      .replace(/<w:br[^>]*\/>/gi, "\n")
+      // Strip inline run/formatting tags WITHOUT spaces so split secrets (e.g. <w:t>sk-</w:t><w:t>proj-...</w:t>) stay joined.
+      .replace(/<w:rPr\b[^>]*>[\s\S]*?<\/w:rPr>/gi, "")
+      .replace(/<\/?(?:w:t|w:r|w:hyperlink|w:ins|w:del|w:smartTag|w:fldSimple|w:b|w:i|w:u|w:sz|w:color)\b[^>]*>/gi, "")
+      .replace(/<w:(?:proofErr|bookmarkStart|bookmarkEnd|lastRenderedPageBreak|lang)\b[^>]*\/>/gi, "")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&#(\d+);/g, (_, n) => {
+        const cp = Number(n);
+        return cp >= 32 && cp <= 0x10ffff ? String.fromCodePoint(cp) : " ";
+      })
+      .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => {
+        const cp = parseInt(h, 16);
+        return cp >= 32 && cp <= 0x10ffff ? String.fromCodePoint(cp) : " ";
+      })
+      .replace(/&amp;/g, "&")
+      .replace(/[ \t]{2,}/g, " ")
+      .trim();
+  }
+
+  async function inflateDeflateRawBounded(compBytes, maxBytes) {
+    if (typeof DecompressionStream !== "function") {
+      throw new Error("DecompressionStream unavailable");
+    }
+    const ds = new DecompressionStream("deflate-raw");
+    const writer = ds.writable.getWriter();
+    const reader = ds.readable.getReader();
+    const writePromise = writer.write(compBytes).then(() => writer.close()).catch(() => {});
+    const chunks = [];
+    let total = 0;
+    let truncated = false;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value && value.byteLength) {
+        const remain = maxBytes - total;
+        if (value.byteLength >= remain) {
+          chunks.push(value.subarray(0, Math.max(0, remain)));
+          total = maxBytes;
+          truncated = true;
+          try { await reader.cancel(); } catch {}
+          break;
+        }
+        chunks.push(value);
+        total += value.byteLength;
+      }
+    }
+    await writePromise;
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const c of chunks) {
+      out.set(c, offset);
+      offset += c.byteLength;
+    }
+    return { bytes: out, truncated };
+  }
+
+  // Zero-dependency, zip-bomb-bounded local DOCX text extractor (OOXML word/*.xml).
+  // Strictly caps archive size (10 MiB), entry count (128), and total decompressed bytes (256 KiB).
+  async function extractDocxText(arrayBuffer) {
+    if (!arrayBuffer) return { text: "", truncated: false, supported: false, reason: "empty_buffer" };
+    const buf = arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer);
+    if (buf.byteLength < 22 || buf.byteLength > MAX_DOCX_ARCHIVE_BYTES) {
+      return {
+        text: "",
+        truncated: buf.byteLength > MAX_DOCX_ARCHIVE_BYTES,
+        supported: false,
+        reason: buf.byteLength > MAX_DOCX_ARCHIVE_BYTES ? "archive_too_large" : "invalid_archive",
+      };
+    }
+    const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    // Locate EOCD signature (0x06054b50) scanning backward up to 65557 bytes.
+    const minOff = Math.max(0, buf.byteLength - 65557);
+    let eocdOff = -1;
+    for (let i = buf.byteLength - 22; i >= minOff; i--) {
+      if (view.getUint32(i, true) === 0x06054b50) {
+        eocdOff = i;
+        break;
+      }
+    }
+    if (eocdOff < 0) return { text: "", truncated: false, supported: false, reason: "zip_eocd_missing" };
+
+    const totalEntries = view.getUint16(eocdOff + 10, true);
+    const cdSize = view.getUint32(eocdOff + 12, true);
+    const cdOff = view.getUint32(eocdOff + 16, true);
+    if (totalEntries === 0xffff || cdOff === 0xffffffff || cdSize === 0xffffffff) {
+      return { text: "", truncated: true, supported: false, reason: "zip64_unsupported" };
+    }
+    if (totalEntries === 0 || totalEntries > MAX_DOCX_ENTRIES || cdOff + cdSize > buf.byteLength) {
+      return {
+        text: "",
+        truncated: totalEntries > MAX_DOCX_ENTRIES,
+        supported: false,
+        reason: totalEntries > MAX_DOCX_ENTRIES ? "too_many_entries" : "corrupt_central_directory",
+      };
+    }
+
+    const decoder = new TextDecoder("utf-8", { fatal: false });
+    const parts = [];
+    let budget = MAX_DOCX_DECOMPRESSED_BYTES;
+    let truncated = false;
+    let pos = cdOff;
+
+    for (let e = 0; e < totalEntries && pos + 46 <= buf.byteLength && budget > 0; e++) {
+      if (view.getUint32(pos, true) !== 0x02014b50) break;
+      const method = view.getUint16(pos + 10, true);
+      const compSize = view.getUint32(pos + 20, true);
+      const uncompSize = view.getUint32(pos + 24, true);
+      const nameLen = view.getUint16(pos + 28, true);
+      const extraLen = view.getUint16(pos + 30, true);
+      const commentLen = view.getUint16(pos + 32, true);
+      const localOff = view.getUint32(pos + 42, true);
+      if (pos + 46 + nameLen > buf.byteLength) break;
+      const entryName = decoder.decode(buf.subarray(pos + 46, pos + 46 + nameLen));
+      pos += 46 + nameLen + extraLen + commentLen;
+
+      if (entryName.includes("..") || entryName.startsWith("/") || !DOCX_TEXT_ENTRY_RE.test(entryName)) {
+        continue;
+      }
+      if (localOff + 30 > buf.byteLength || view.getUint32(localOff, true) !== 0x04034b50) {
+        continue;
+      }
+      const lNameLen = view.getUint16(localOff + 26, true);
+      const lExtraLen = view.getUint16(localOff + 28, true);
+      const dataStart = localOff + 30 + lNameLen + lExtraLen;
+      if (dataStart + compSize > buf.byteLength) continue;
+      const compSlice = buf.subarray(dataStart, dataStart + compSize);
+
+      if (uncompSize > budget * 4 && method === 8) {
+        // Still attempt bounded streaming inflate so spoofed headers can't hide secrets or blow memory.
+        truncated = true;
+      }
+
+      let rawBytes;
+      if (method === 0) {
+        const take = Math.min(compSlice.byteLength, budget);
+        rawBytes = compSlice.subarray(0, take);
+        if (compSlice.byteLength > take) truncated = true;
+      } else if (method === 8) {
+        try {
+          const res = await inflateDeflateRawBounded(compSlice, budget);
+          rawBytes = res.bytes;
+          if (res.truncated) truncated = true;
+        } catch {
+          return { text: "", truncated: false, supported: false, reason: "inflate_error" };
+        }
+      } else {
+        continue;
+      }
+      budget -= rawBytes.byteLength;
+      parts.push(decodeXmlEntities(decoder.decode(rawBytes)));
+    }
+
+    return { text: parts.join("\n").trim(), truncated, supported: true };
+  }
+
   function luhnCheck(rawDigits) {
     const digits = rawDigits.replace(/\D/g, "");
     if (digits.length < 13 || digits.length > 19) return false;
@@ -679,6 +848,7 @@
       textInspected,
       fileExtension: ext || "(none)",
       isTextType: TEXT_ATTACHMENT_EXTENSIONS.has(ext),
+      isDocxType: DOCX_EXTENSIONS.has(ext),
     };
   }
 
@@ -729,9 +899,11 @@
     BLOCKED_ATTACHMENT_EXTENSIONS,
     RISKY_ATTACHMENT_EXTENSIONS,
     TEXT_ATTACHMENT_EXTENSIONS,
+    DOCX_EXTENSIONS,
     scanText,
     redactSecrets,
     inspectAttachment,
+    extractDocxText,
     normalizeForObfuscation,
     safeUrlDecode,
     normalizePrefs,

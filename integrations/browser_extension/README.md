@@ -33,7 +33,7 @@ One shared security engine (`scanner.js`) runs across all four provider adapters
 - **Personal data (configurable):** Luhn-verified payment card numbers (`BLOCK`) and US SSNs (`ASK`). Contact PII (emails/phones) is **off by default** to minimize noise.
 - **Suspicious URLs & exfiltration:** Single/double URL-decoded credential params, direct IP URLs (excluding loopback), punycode (`xn--`), `javascript:`/`vbscript:`/`data:text/html`, and markdown image beacons.
 - **Prompt-injection & encoding bypasses:** Directives, role delimiters (`<|im_start|>system`, `<<SYS>>`), zero-width/BiDi stripping, NFKC + Cyrillic/Greek homoglyph folding, and bounded base64 decoding.
-- **File attachments (where browser access permits):** Blocks key/credential files (`.env`, `.pem`, `.key`, `id_rsa`, `credentials.json`), warns on risky executables/archives, locally scans small text files (`<=256 KiB`), and checks up to **25 files per batch** (warns with `ASK` if more than 25 are dropped at once).
+- **File attachments (where browser access permits):** Blocks key/credential files (`.env`, `.pem`, `.key`, `id_rsa`, `credentials.json`), warns on risky executables/archives, locally scans small text files (`<=256 KiB`), extracts & scans **`.docx`** XML text locally (zero external deps, zip-bomb capped at 10 MiB compressed / 256 KiB decompressed), and checks up to **25 files per batch** (warns with `ASK` if more than 25 are dropped at once).
 - **Safe approvals & redaction:** `ASK` verdicts pause submission with Cancel, Redact, or a **15-second single-use** Send-once confirmation (bound to the exact prompt text).
 
 ---
@@ -50,7 +50,7 @@ One shared security engine (`scanner.js`) runs across all four provider adapters
 - Protects supported **browser web UIs only**.
 - Does **not** intercept native consumer mobile apps (iOS/Android) or unproxied desktop apps.
 - Does **not** see or control external provider backend inference.
-- Does **not** parse binary attachments (`.pdf`, `.docx`, images) in-browser; sensitive files are blocked by filename/extension.
+- Does **not** parse `.pdf`, `.pptx`, `.xlsx`, or image attachments in-browser; sensitive files are blocked by filename/extension (`.docx` XML text IS extracted and scanned locally up to 256 KiB decompressed).
 - Consumer Microsoft Copilot's rich-text editor (`copilot.com`) blocks automatic deletion of pasted text — the extension highlights it and instructs you to press `Ctrl+A` then `Backspace`/`Delete` before sending.
 - Does **not** guarantee detection of every natural-language prompt injection.
 

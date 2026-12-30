@@ -70,9 +70,16 @@ def _resolve_trusted_python_interpreter(python_executable: str | Path | None = N
     raise FileNotFoundError("No verified Python interpreter found for AgentFirewall hook launch.")
 
 
-def _assert_not_symlink_and_within(path: Path, parent: Path, label: str) -> None:
+def _is_symlink_or_junction(path: Path) -> bool:
     if path.is_symlink():
-        raise PermissionError(f"Refusing to access symlinked {label}: {path}")
+        return True
+    is_junc = getattr(path, "is_junction", None)
+    return bool(callable(is_junc) and is_junc())
+
+
+def _assert_not_symlink_and_within(path: Path, parent: Path, label: str) -> None:
+    if _is_symlink_or_junction(path):
+        raise PermissionError(f"Refusing to access symlinked/junction {label}: {path}")
     resolved_parent = parent.resolve()
     resolved_path = path.resolve()
     if not resolved_path.is_relative_to(resolved_parent):
@@ -80,11 +87,11 @@ def _assert_not_symlink_and_within(path: Path, parent: Path, label: str) -> None
 
 
 def _assert_no_symlink_ancestors_within(path: Path, root: Path, label: str) -> None:
-    """Reject symlinks on path itself and every intermediate component down to root."""
+    """Reject symlinks and junctions on path itself and every intermediate component down to root."""
     cur = path
     while True:
-        if cur.is_symlink():
-            raise PermissionError(f"Refusing to traverse symlinked component for {label}: {cur}")
+        if _is_symlink_or_junction(cur):
+            raise PermissionError(f"Refusing to traverse symlinked/junction component for {label}: {cur}")
         if cur == root or cur.parent == cur:
             break
         cur = cur.parent
@@ -304,12 +311,12 @@ class AntigravityAdapter(IntegrationAdapter):
             if not plugin_dir.is_dir():
                 return {"ok": False, "error": "Antigravity plugin directory not installed."}
             _assert_no_symlink_ancestors_within(plugin_dir, user_home, "plugin directory")
-            if src_scripts.is_symlink():
-                raise PermissionError(f"Refusing to read from symlinked source scripts dir: {src_scripts}")
-            if dst_scripts.is_symlink():
-                raise PermissionError(f"Refusing to write to symlinked destination scripts dir: {dst_scripts}")
-            if backup_root.is_symlink():
-                raise PermissionError(f"Refusing to write backups to symlinked root: {backup_root}")
+            if _is_symlink_or_junction(src_scripts):
+                raise PermissionError(f"Refusing to read from symlinked/junction source scripts dir: {src_scripts}")
+            if _is_symlink_or_junction(dst_scripts):
+                raise PermissionError(f"Refusing to write to symlinked/junction destination scripts dir: {dst_scripts}")
+            if _is_symlink_or_junction(backup_root):
+                raise PermissionError(f"Refusing to write backups to symlinked/junction root: {backup_root}")
             if dst_scripts.exists():
                 _assert_not_symlink_and_within(dst_scripts, plugin_dir, "scripts directory")
         except PermissionError as exc:
