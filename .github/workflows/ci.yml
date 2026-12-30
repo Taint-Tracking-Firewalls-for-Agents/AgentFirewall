@@ -35,6 +35,11 @@ jobs:
       - name: Run bounded policy verification
         run: python benchmarks/verify_policy.py --k 2
 
+      - name: Verify uv.lock freshness
+        run: |
+          pip install --no-cache-dir uv
+          uv lock --check
+
       - name: Verify CycloneDX SBOM freshness and install docs
         run: |
           python scripts/generate_sboms.py --check
@@ -188,3 +193,6 @@ jobs:
 
       - name: Run MV3 extension tests
         run: node --test scanner.test.mjs
+
+      - name: Run Consumer AI DOM selector drift check
+        run: node ../../scripts/check_consumer_ai_selectors.mjs
