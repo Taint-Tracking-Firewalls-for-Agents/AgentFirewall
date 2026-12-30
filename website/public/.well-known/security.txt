@@ -1,0 +1,7 @@
+# RFC 9116 security.txt for AgentFirewall
+Contact: mailto:security.agentfirewall@gmail.com
+Expires: 2027-12-31T23:59:59.000Z
+Preferred-Languages: en
+Canonical: https://agentfirewall-website.vercel.app/.well-known/security.txt
+Policy: https://github.com/Taint-Tracking-Firewalls-for-Agents/AgentFirewall/blob/main/SECURITY.md
+Acknowledgments: https://github.com/Taint-Tracking-Firewalls-for-Agents/AgentFirewall/releases

@@ -33,13 +33,26 @@ We welcome responsible reports covering:
 ## Reporting a Vulnerability
 
 - **Dedicated Security Email:** [`security.agentfirewall@gmail.com`](mailto:security.agentfirewall@gmail.com)
+- **RFC 9116 `security.txt`:** [`https://agentfirewall-website.vercel.app/.well-known/security.txt`](https://agentfirewall-website.vercel.app/.well-known/security.txt)
 - **Preferred GitHub Channel:** Report suspected vulnerabilities privately via **GitHub Private Vulnerability Reporting** under the **Security** tab of `Taint-Tracking-Firewalls-for-Agents/AgentFirewall` (when enabled on the repository).
 - **General Support Only (Not for Vulnerabilities):** [`support.agentfirewall@gmail.com`](mailto:support.agentfirewall@gmail.com) — use this address only for general installation, usage, or non-security questions.
 - **Do Not Open Public Issues for Active Exploits or Secrets:** Never post unpublished exploit payloads, API keys, tokens, or private user data in public issues or pull requests.
 - **Include:** Affected component/file, mode/stage, minimal reproduction steps, observed vs. expected behavior, and impact assessment.
 
+## Safe Harbor & Good-Faith Research
+
+We will not pursue legal action against researchers who follow this policy in good faith:
+
+- Avoid accessing, modifying, or deleting data belonging to other users or third-party AI providers.
+- Test against local instances or your own accounts only — do not run automated scanning or denial-of-service against external services.
+- Keep potential vulnerabilities confidential until a fix is released or coordinated disclosure is agreed.
+
 ## Disclosure & Coordination
 
-Project maintainers (**Mohan Mallempudi** and **Vignesh Koustubha Dhar Appana**) coordinate security triage, fixes, and disclosure timing together. Please allow reasonable time for investigation and remediation before public disclosure (no fixed SLA is promised for this open-source project). Security fixes are communicated via release notes and `CHANGELOG.md` after verification.
+Project maintainers (**Mohan Mallempudi** and **Vignesh Koustubha Dhar Appana**) coordinate security triage, fixes, and disclosure timing together. Target initial acknowledgment is best-effort within **72 hours** (no legally binding SLA is implied for this volunteer-maintained open-source project). Security fixes and credits (when opted in) are communicated via release notes and `CHANGELOG.md` after verification.
 
-We appreciate responsible, good-faith security research that avoids accessing other users' data, disrupting external services, or degrading privacy.
+## Supply-Chain & Reproducible Dependency Verification
+
+- Authoritative Python dependency manifest: `pyproject.toml`, locked reproducibly with `uv.lock` (`uv lock --check`).
+- CycloneDX 1.5 SBOMs: `docs/release/SBOM_{python,dashboard,website}_cyclonedx.json` (verified in CI via `python scripts/generate_sboms.py --check`).
+- Release checksums and signing status: `docs/RELEASE_SIGNING.md` and `SHA256SUMS.txt` on each GitHub Release.

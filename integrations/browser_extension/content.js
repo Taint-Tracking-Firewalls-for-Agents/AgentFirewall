@@ -584,6 +584,63 @@
           .catch(() => {
             warnUnreadableDocx("read_error");
           });
+      } else if (initial.isPdfType && file.size > 0 && typeof file.arrayBuffer === "function" && typeof scanner.extractPdfText === "function") {
+        const warnUnreadablePdf = (reason) => {
+          const warnRes = {
+            verdict: prefs.blockOnAsk ? "BLOCK" : "ASK",
+            findings: [{
+              id: "attachment_pdf_unreadable",
+              severity: "ASK",
+              category: "attachment",
+              label: `Attached PDF could not be fully parsed locally (${reason || "unreadable"}) — review before sending`,
+              redactable: false,
+            }],
+            canRedact: false,
+          };
+          recordLocalEvent(warnRes, "warned_attachment", surface);
+          mergeBanner(warnRes, "Review this PDF manually before uploading — it may be scanned, encrypted, or use unsupported compression.");
+        };
+        file
+          .arrayBuffer()
+          .then((buf) => scanner.extractPdfText(buf))
+          .then((extracted) => {
+            if (!extracted.supported) {
+              warnUnreadablePdf(extracted.reason);
+              return;
+            }
+            const deep = scanner.inspectAttachment(meta, extracted.text || "", prefs);
+            if (extracted.truncated) {
+              deep.findings.push({
+                id: "attachment_pdf_truncated_warning",
+                severity: "ASK",
+                category: "attachment",
+                label: "PDF exceeded 256 KiB decompressed limit; only initial text streams were scanned",
+                redactable: false,
+              });
+              if (deep.verdict === "ALLOW") {
+                deep.verdict = prefs.blockOnAsk ? "BLOCK" : "ASK";
+              }
+            }
+            if (deep.verdict !== "ALLOW") {
+              if (deep.verdict === "BLOCK" && sourceEl && sourceEl.tagName === "INPUT" && sourceEl.type === "file") {
+                try {
+                  sourceEl.value = "";
+                } catch {
+                  // Warn even if browser prevents clearing
+                }
+              }
+              recordLocalEvent(deep, deep.verdict === "BLOCK" ? "blocked_attachment" : "warned_attachment", surface);
+              mergeBanner(
+                deep,
+                deep.verdict === "BLOCK"
+                  ? "Blocked locally because secrets or payment data were detected inside the attached PDF."
+                  : "Review this PDF carefully before sending it to an external AI provider."
+              );
+            }
+          })
+          .catch(() => {
+            warnUnreadablePdf("read_error");
+          });
       } else if (initial.isTextType && file.size > 0 && typeof file.text === "function") {
         const truncatedFile = file.size > scanner.MAX_ATTACHMENT_BYTES;
         const sliceObj = truncatedFile ? file.slice(0, scanner.MAX_ATTACHMENT_BYTES) : file;

@@ -80,6 +80,11 @@
   const MAX_DOCX_DECOMPRESSED_BYTES = MAX_ATTACHMENT_BYTES; // 256 KiB total hard cap (anti zip-bomb)
   const DOCX_TEXT_ENTRY_RE = /^word\/(?:document|header\d*|footer\d*|footnotes|endnotes|comments)\.xml$/i;
 
+  const PDF_EXTENSIONS = new Set([".pdf"]);
+  const MAX_PDF_ARCHIVE_BYTES = 10 * 1024 * 1024; // 10 MiB PDF limit
+  const MAX_PDF_STREAMS = 128;
+  const MAX_PDF_DECOMPRESSED_BYTES = MAX_ATTACHMENT_BYTES; // 256 KiB total hard cap (anti deflate-bomb)
+
   function decodeXmlEntities(xml) {
     return String(xml || "")
       .replace(/<\/w:p>/gi, "\n")
@@ -241,6 +246,352 @@
     }
 
     return { text: parts.join("\n").trim(), truncated, supported: true };
+  }
+
+  async function inflateZlibBounded(compBytes, maxBytes) {
+    if (typeof DecompressionStream !== "function") {
+      throw new Error("DecompressionStream unavailable");
+    }
+    try {
+      const ds = new DecompressionStream("deflate");
+      const writer = ds.writable.getWriter();
+      const reader = ds.readable.getReader();
+      const writePromise = writer.write(compBytes).then(() => writer.close()).catch(() => {});
+      const chunks = [];
+      let total = 0;
+      let truncated = false;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        if (value && value.byteLength) {
+          const remain = maxBytes - total;
+          if (value.byteLength >= remain) {
+            chunks.push(value.subarray(0, Math.max(0, remain)));
+            total = maxBytes;
+            truncated = true;
+            try { await reader.cancel(); } catch {}
+            break;
+          }
+          chunks.push(value);
+          total += value.byteLength;
+        }
+      }
+      await writePromise;
+      const out = new Uint8Array(total);
+      let offset = 0;
+      for (const c of chunks) {
+        out.set(c, offset);
+        offset += c.byteLength;
+      }
+      if (total > 0) return { bytes: out, truncated };
+    } catch {
+      // Fall back to raw deflate after stripping standard 2-byte zlib header
+    }
+    const rawSlice = compBytes.byteLength > 2 ? compBytes.subarray(2) : compBytes;
+    return inflateDeflateRawBounded(rawSlice, maxBytes);
+  }
+
+  function decodePdfLiteralString(src, startIdx) {
+    let i = startIdx + 1; // skip '('
+    let depth = 1;
+    let out = "";
+    while (i < src.length && depth > 0) {
+      const ch = src[i];
+      if (ch === "\\") {
+        i++;
+        if (i >= src.length) break;
+        const next = src[i];
+        if (next === "n") out += "\n";
+        else if (next === "r") out += "\r";
+        else if (next === "t") out += "\t";
+        else if (next === "b") out += "\b";
+        else if (next === "f") out += "\f";
+        else if (next === "(" || next === ")" || next === "\\") out += next;
+        else if (next === "\r") {
+          if (src[i + 1] === "\n") i++;
+        } else if (next === "\n") {
+          // line continuation
+        } else if (next >= "0" && next <= "7") {
+          let oct = next;
+          if (i + 1 < src.length && src[i + 1] >= "0" && src[i + 1] <= "7") {
+            oct += src[++i];
+            if (i + 1 < src.length && src[i + 1] >= "0" && src[i + 1] <= "7") {
+              oct += src[++i];
+            }
+          }
+          const code = parseInt(oct, 8) & 0xff;
+          out += String.fromCharCode(code);
+        } else {
+          out += next;
+        }
+        i++;
+      } else if (ch === "(") {
+        depth++;
+        out += ch;
+        i++;
+      } else if (ch === ")") {
+        depth--;
+        if (depth > 0) out += ch;
+        i++;
+      } else {
+        out += ch;
+        i++;
+      }
+    }
+    return { text: out, nextIdx: i };
+  }
+
+  function decodePdfHexString(src, startIdx) {
+    let i = startIdx + 1; // skip '<'
+    let hex = "";
+    while (i < src.length && src[i] !== ">") {
+      const c = src[i];
+      if (!/\s/.test(c)) hex += c;
+      i++;
+    }
+    if (i < src.length && src[i] === ">") i++;
+    if (hex.length % 2 === 1) hex += "0";
+    const bytes = [];
+    for (let j = 0; j + 1 < hex.length; j += 2) {
+      const val = parseInt(hex.slice(j, j + 2), 16);
+      if (!Number.isNaN(val)) bytes.push(val);
+    }
+    // Handle UTF-16BE BOM (0xFE 0xFF)
+    if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+      let out = "";
+      for (let j = 2; j + 1 < bytes.length; j += 2) {
+        out += String.fromCharCode((bytes[j] << 8) | bytes[j + 1]);
+      }
+      return { text: out, nextIdx: i };
+    }
+    let out = "";
+    for (const b of bytes) {
+      if (b === 0x09 || b === 0x0a || b === 0x0d || (b >= 0x20 && b <= 0x7e) || b >= 0xa0) {
+        out += String.fromCharCode(b);
+      }
+    }
+    return { text: out, nextIdx: i };
+  }
+
+  function extractPdfTextFromContentStream(content) {
+    const out = [];
+    let i = 0;
+    const len = content.length;
+    while (i < len) {
+      const ch = content[i];
+      if (ch === "%") {
+        // PDF comment to end of line
+        while (i < len && content[i] !== "\n" && content[i] !== "\r") i++;
+        continue;
+      }
+      if (ch === "(") {
+        const res = decodePdfLiteralString(content, i);
+        i = res.nextIdx;
+        // Peek operator after optional whitespace
+        let p = i;
+        while (p < len && /\s/.test(content[p])) p++;
+        if (content.startsWith("Tj", p) || content[p] === "'" || content[p] === '"') {
+          if (res.text) out.push(res.text);
+          if (content[p] === "'" || content[p] === '"') out.push("\n");
+          i = content.startsWith("Tj", p) ? p + 2 : p + 1;
+        }
+        continue;
+      }
+      if (ch === "<" && content[i + 1] !== "<") {
+        const res = decodePdfHexString(content, i);
+        i = res.nextIdx;
+        let p = i;
+        while (p < len && /\s/.test(content[p])) p++;
+        if (content.startsWith("Tj", p) || content[p] === "'" || content[p] === '"') {
+          if (res.text) out.push(res.text);
+          if (content[p] === "'" || content[p] === '"') out.push("\n");
+          i = content.startsWith("Tj", p) ? p + 2 : p + 1;
+        }
+        continue;
+      }
+      if (ch === "[") {
+        i++;
+        let seg = "";
+        while (i < len && content[i] !== "]") {
+          const c = content[i];
+          if (c === "(") {
+            const res = decodePdfLiteralString(content, i);
+            seg += res.text;
+            i = res.nextIdx;
+          } else if (c === "<" && content[i + 1] !== "<") {
+            const res = decodePdfHexString(content, i);
+            seg += res.text;
+            i = res.nextIdx;
+          } else if (c === "-" || (c >= "0" && c <= "9")) {
+            let numStr = c;
+            i++;
+            while (i < len && ((content[i] >= "0" && content[i] <= "9") || content[i] === ".")) {
+              numStr += content[i++];
+            }
+            const kern = Number(numStr);
+            if (!Number.isNaN(kern) && kern < -120) {
+              seg += " ";
+            }
+          } else {
+            i++;
+          }
+        }
+        if (i < len && content[i] === "]") i++;
+        let p = i;
+        while (p < len && /\s/.test(content[p])) p++;
+        if (content.startsWith("TJ", p)) {
+          if (seg) out.push(seg);
+          i = p + 2;
+        }
+        continue;
+      }
+      if (ch === "T") {
+        const next = content[i + 1];
+        if ((next === "*" || next === "d" || next === "D") && (i === 0 || /\s/.test(content[i - 1]))) {
+          out.push("\n");
+          i += 2;
+          continue;
+        }
+      }
+      i++;
+    }
+    return out
+      .join("")
+      .replace(/[ \t]{2,}/g, " ")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+
+  function findBytesAscii(buf, needle, fromIdx) {
+    const nLen = needle.length;
+    const limit = buf.byteLength - nLen;
+    outer: for (let i = fromIdx; i <= limit; i++) {
+      for (let j = 0; j < nLen; j++) {
+        if (buf[i + j] !== needle.charCodeAt(j)) continue outer;
+      }
+      return i;
+    }
+    return -1;
+  }
+
+  // Zero-dependency, deflate-bomb-bounded local PDF text extractor.
+  // Supports uncompressed and FlateDecode text streams; fails honestly to ASK on
+  // encrypted PDFs, unsupported filters, or scanned image-only PDFs.
+  async function extractPdfText(arrayBuffer) {
+    if (!arrayBuffer) return { text: "", truncated: false, supported: false, reason: "empty_buffer" };
+    const buf = arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer);
+    if (buf.byteLength < 8 || buf.byteLength > MAX_PDF_ARCHIVE_BYTES) {
+      return {
+        text: "",
+        truncated: buf.byteLength > MAX_PDF_ARCHIVE_BYTES,
+        supported: false,
+        reason: buf.byteLength > MAX_PDF_ARCHIVE_BYTES ? "archive_too_large" : "invalid_pdf",
+      };
+    }
+
+    const latin1 = new TextDecoder("latin1");
+    const header = latin1.decode(buf.subarray(0, Math.min(1024, buf.byteLength)));
+    if (!header.includes("%PDF-")) {
+      return { text: "", truncated: false, supported: false, reason: "pdf_header_missing" };
+    }
+
+    // Check PDF trailer/catalog for /Encrypt dictionary entry
+    const fullProbe = buf.byteLength <= 262_144
+      ? latin1.decode(buf)
+      : latin1.decode(buf.subarray(0, 65_536)) + latin1.decode(buf.subarray(buf.byteLength - 65_536));
+    if (/\/Encrypt\b/.test(fullProbe)) {
+      return { text: "", truncated: false, supported: false, reason: "encrypted_pdf" };
+    }
+
+    const parts = [];
+    let budget = MAX_PDF_DECOMPRESSED_BYTES;
+    let truncated = false;
+    let unsupportedFilterSeen = false;
+    let pos = 0;
+    let streamCount = 0;
+
+    while (pos < buf.byteLength && streamCount < MAX_PDF_STREAMS && budget > 0) {
+      const streamIdx = findBytesAscii(buf, "stream", pos);
+      if (streamIdx < 0) break;
+
+      // Ensure "stream" is a standalone token preceded by whitespace or '>'
+      const prevByte = streamIdx > 0 ? buf[streamIdx - 1] : 0;
+      const afterIdx = streamIdx + 6;
+      const isValidBreak =
+        (afterIdx < buf.byteLength && buf[afterIdx] === 0x0a) ||
+        (afterIdx + 1 < buf.byteLength && buf[afterIdx] === 0x0d && buf[afterIdx + 1] === 0x0a);
+      if (!isValidBreak || (prevByte !== 0x3e && prevByte !== 0x20 && prevByte !== 0x0a && prevByte !== 0x0d && prevByte !== 0x09)) {
+        pos = afterIdx;
+        continue;
+      }
+
+      const dataStart = buf[afterIdx] === 0x0d ? afterIdx + 2 : afterIdx + 1;
+      const endIdx = findBytesAscii(buf, "endstream", dataStart);
+      if (endIdx < 0) break;
+      streamCount++;
+
+      // Trim single trailing EOL before "endstream"
+      let dataEnd = endIdx;
+      if (dataEnd > dataStart && buf[dataEnd - 1] === 0x0a) dataEnd--;
+      if (dataEnd > dataStart && buf[dataEnd - 1] === 0x0d) dataEnd--;
+
+      const dictStart = Math.max(0, streamIdx - 512);
+      const dictText = latin1.decode(buf.subarray(dictStart, streamIdx));
+      const lastDictOpen = dictText.lastIndexOf("<<");
+      const dict = lastDictOpen >= 0 ? dictText.slice(lastDictOpen) : dictText;
+
+      pos = endIdx + 9;
+
+      // Skip image / font-binary streams
+      if (/\/Subtype\s*\/Image\b/.test(dict) || /\/(?:DCTDecode|JPXDecode|JBIG2Decode|CCITTFaxDecode)\b/.test(dict)) {
+        continue;
+      }
+
+      const slice = buf.subarray(dataStart, dataEnd);
+      if (slice.byteLength === 0) continue;
+
+      let rawBytes = null;
+      if (/\/FlateDecode\b|\/Fl\b/.test(dict)) {
+        try {
+          const res = await inflateZlibBounded(slice, budget);
+          rawBytes = res.bytes;
+          if (res.truncated) truncated = true;
+        } catch {
+          unsupportedFilterSeen = true;
+          continue;
+        }
+      } else if (/\/(?:LZWDecode|ASCII85Decode|ASCIIHexDecode|RunLengthDecode)\b/.test(dict)) {
+        unsupportedFilterSeen = true;
+        continue;
+      } else {
+        const take = Math.min(slice.byteLength, budget);
+        rawBytes = slice.subarray(0, take);
+        if (slice.byteLength > take) truncated = true;
+      }
+
+      budget -= rawBytes.byteLength;
+      const content = latin1.decode(rawBytes);
+      // Only parse content streams with text-showing operators
+      if (content.includes("BT") || content.includes("Tj") || content.includes("TJ")) {
+        const extracted = extractPdfTextFromContentStream(content);
+        if (extracted) parts.push(extracted);
+      }
+    }
+
+    if (streamCount >= MAX_PDF_STREAMS && pos < buf.byteLength) {
+      truncated = true;
+    }
+
+    const text = parts.join("\n").trim();
+    if (!text) {
+      return {
+        text: "",
+        truncated,
+        supported: false,
+        reason: unsupportedFilterSeen ? "unsupported_pdf_filter" : "no_extractable_text",
+      };
+    }
+    return { text, truncated, supported: true };
   }
 
   function luhnCheck(rawDigits) {
@@ -849,6 +1200,7 @@
       fileExtension: ext || "(none)",
       isTextType: TEXT_ATTACHMENT_EXTENSIONS.has(ext),
       isDocxType: DOCX_EXTENSIONS.has(ext),
+      isPdfType: PDF_EXTENSIONS.has(ext),
     };
   }
 
@@ -900,10 +1252,12 @@
     RISKY_ATTACHMENT_EXTENSIONS,
     TEXT_ATTACHMENT_EXTENSIONS,
     DOCX_EXTENSIONS,
+    PDF_EXTENSIONS,
     scanText,
     redactSecrets,
     inspectAttachment,
     extractDocxText,
+    extractPdfText,
     normalizeForObfuscation,
     safeUrlDecode,
     normalizePrefs,

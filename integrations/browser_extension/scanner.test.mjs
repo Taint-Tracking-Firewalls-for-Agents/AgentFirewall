@@ -11,6 +11,7 @@ const {
   redactSecrets,
   inspectAttachment,
   extractDocxText,
+  extractPdfText,
   isAllowedLoopbackUrl,
   isStrictLoopbackEngineUrl,
   luhnCheck,
@@ -538,4 +539,78 @@ test("extractDocxText enforces 256 KiB decompression cap (anti zip-bomb) and rej
   assert.equal(splitRes.supported, true);
   const splitScan = inspectAttachment({ name: "split.docx", size: splitZip.length }, splitRes.text);
   assert.equal(splitScan.verdict, "BLOCK", "split-run secret inside DOCX must still BLOCK");
+});
+
+function buildMinimalPdf(streams, { encrypt = false } = {}) {
+  const chunks = [Buffer.from("%PDF-1.4\n", "latin1")];
+  const objHeader = encrypt ? "1 0 obj\n<< /Type /Catalog /Encrypt 99 0 R >>\nendobj\n" : "1 0 obj\n<< /Type /Catalog >>\nendobj\n";
+  chunks.push(Buffer.from(objHeader, "latin1"));
+  streams.forEach((s, idx) => {
+    const body = s.compress ? zlib.deflateSync(Buffer.from(s.data, "latin1")) : Buffer.from(s.data, "latin1");
+    const extraDict = s.dict ? ` ${s.dict}` : "";
+    const filter = s.compress ? " /Filter /FlateDecode" : "";
+    chunks.push(
+      Buffer.from(`${idx + 2} 0 obj\n<< /Length ${body.length}${filter}${extraDict} >>\nstream\n`, "latin1"),
+      body,
+      Buffer.from("\nendstream\nendobj\n", "latin1")
+    );
+  });
+  chunks.push(Buffer.from("%%EOF\n", "latin1"));
+  return Buffer.concat(chunks);
+}
+
+test("extractPdfText inspects uncompressed and FlateDecode PDFs and blocks secrets", async () => {
+  const secret = "sk-proj-" + "abcdefghijklmnopqrstuvwxyz123456";
+  const plainPdf = buildMinimalPdf([
+    { data: `BT /F1 12 Tf (${secret}) Tj ET`, compress: false },
+  ]);
+  const plainMeta = inspectAttachment({ name: "notes.pdf", size: plainPdf.length }, "");
+  assert.equal(plainMeta.isPdfType, true);
+
+  const plainRes = await extractPdfText(plainPdf);
+  assert.equal(plainRes.supported, true);
+  assert.equal(plainRes.truncated, false);
+  assert.equal(inspectAttachment({ name: "notes.pdf", size: plainPdf.length }, plainRes.text).verdict, "BLOCK");
+
+  // FlateDecode stream with kerning-split TJ array must keep secret intact
+  const flatePdf = buildMinimalPdf([
+    { data: "BT /F1 12 Tf [(sk-pr) -10 (oj-abcdefghijklmnopqrstuvwxyz123456)] TJ ET", compress: true },
+  ]);
+  const flateRes = await extractPdfText(flatePdf);
+  assert.equal(flateRes.supported, true);
+  assert.equal(inspectAttachment({ name: "split.pdf", size: flatePdf.length }, flateRes.text).verdict, "BLOCK");
+
+  // Clean benign PDF stays ALLOW
+  const benignPdf = buildMinimalPdf([
+    { data: "BT /F1 12 Tf (Quarterly architecture summary for local review.) Tj ET", compress: true },
+  ]);
+  const benignRes = await extractPdfText(benignPdf);
+  assert.equal(benignRes.supported, true);
+  assert.equal(inspectAttachment({ name: "summary.pdf", size: benignPdf.length }, benignRes.text).verdict, "ALLOW");
+});
+
+test("extractPdfText handles encrypted, scanned, malformed, and deflate-bomb PDFs safely", async () => {
+  const encryptedPdf = buildMinimalPdf([{ data: "BT (hello) Tj ET", compress: false }], { encrypt: true });
+  const encRes = await extractPdfText(encryptedPdf);
+  assert.equal(encRes.supported, false);
+  assert.equal(encRes.reason, "encrypted_pdf");
+
+  // Image-only PDF (no extractable text) fails honestly so content.js shows ASK warning
+  const scannedPdf = buildMinimalPdf([{ data: "\xFF\xD8\xFF\xE0binaryimage", compress: false, dict: "/Subtype /Image /Filter /DCTDecode" }]);
+  const scanRes = await extractPdfText(scannedPdf);
+  assert.equal(scanRes.supported, false);
+  assert.equal(scanRes.reason, "no_extractable_text");
+
+  // Malformed buffer fails honestly without throwing
+  const badRes = await extractPdfText(new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]));
+  assert.equal(badRes.supported, false);
+  assert.equal(badRes.reason, "pdf_header_missing");
+
+  // Deflate bomb capped <= 256 KiB and flagged truncated
+  const bombData = `BT (${"A".repeat(400_000)}) Tj ET`;
+  const bombPdf = buildMinimalPdf([{ data: bombData, compress: true }]);
+  assert.ok(bombPdf.length < 10_000, "FlateDecode PDF bomb compresses small");
+  const bombRes = await extractPdfText(bombPdf);
+  assert.equal(bombRes.truncated, true);
+  assert.ok(bombRes.text.length <= 262_144);
 });
