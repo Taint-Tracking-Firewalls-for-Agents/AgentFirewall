@@ -1,0 +1,94 @@
+name: Build Windows EXE (SignPath Ready)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+  id-token: write      # Required for GitHub SLSA artifact attestation
+  attestations: write  # Required to publish provenance attestation
+
+jobs:
+  build-windows-exe:
+    # SignPath Foundation OSS requires GitHub-hosted runners (never self-hosted).
+    runs-on: windows-latest
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install package and PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[signing]" "pyinstaller>=6.11"
+
+      - name: Build standalone agentfirewall.exe (unsigned)
+        shell: pwsh
+        run: |
+          $env:SOURCE_DATE_EPOCH = (git log -1 --format=%ct)
+          $entry = Join-Path $env:RUNNER_TEMP "agentfirewall_entry.py"
+          Set-Content -Path $entry -Value "from proxy.cli import main`nif __name__ == '__main__':`n    raise SystemExit(main())`n" -Encoding utf8
+          pyinstaller --onefile --noupx --clean --noconfirm `
+            --name agentfirewall `
+            --paths src `
+            --copy-metadata agentfirewall `
+            --add-data "src\proxy\policies;proxy\policies" `
+            --hidden-import proxy.cli `
+            --hidden-import proxy.server `
+            --hidden-import proxy.mcp_proxy `
+            --hidden-import firewall.pqc `
+            --hidden-import firewall.pqc_keystore `
+            $entry
+
+      - name: Smoke-test EXE (--version and self-test)
+        shell: pwsh
+        run: |
+          .\dist\agentfirewall.exe --version
+          .\dist\agentfirewall.exe self-test --policy policies\default.yaml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash .\dist\agentfirewall.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  agentfirewall.exe" | Set-Content -Path .\dist\SHA256SUMS.txt -Encoding ascii
+          Get-Content .\dist\SHA256SUMS.txt
+
+      - name: Attest build provenance (SLSA)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/agentfirewall.exe
+
+      - name: Upload unsigned EXE artifact for SignPath review
+        id: upload-unsigned-exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: agentfirewall-windows-unsigned
+          path: |
+            dist/agentfirewall.exe
+            dist/SHA256SUMS.txt
+          retention-days: 30
+
+      # ------------------------------------------------------------------
+      # Enable after SignPath Foundation approves the repository and you
+      # add SIGNPATH_API_TOKEN & SIGNPATH_ORGANIZATION_ID in repo secrets.
+      # ------------------------------------------------------------------
+      # - name: Submit signing request to SignPath Foundation
+      #   if: startsWith(github.ref, 'refs/tags/v')
+      #   uses: signpath/github-action-submit-signing-request@v3
+      #   with:
+      #     api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+      #     organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+      #     project-slug: 'agentfirewall'
+      #     signing-policy-slug: 'release-signing'
+      #     github-artifact-id: ${{ steps.upload-unsigned-exe.outputs.artifact-id }}
+      #     wait-for-completion: true
+      #     output-artifact-directory: './signed-output'
