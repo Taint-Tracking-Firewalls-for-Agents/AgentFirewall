@@ -123,15 +123,32 @@ def test_repair_scripts_rejects_symlinks_when_supported(tmp_path: Path) -> None:
     outside.write_text("# attacker", encoding="utf-8")
     target = dst_scripts / "pre_tool_guard.py"
     target.unlink()
+    junction_created = False
     try:
         target.symlink_to(outside)
     except OSError:
-        pytest.skip("Unprivileged symlink creation unavailable on this OS/session")
+        if os.name != "nt":
+            raise
+        # Real OS NTFS directory junction (unprivileged on Windows — no mock, real reparse-point check!)
+        import _winapi
+        import shutil
 
-    res = AntigravityAdapter().repair_scripts(user_home=user_home, repo_root=repo, backup_root=backups, confirm=True)
-    assert res["ok"] is False
-    assert "symlink" in res["error"].lower()
-    assert outside.read_text(encoding="utf-8") == "# attacker"
+        outside_dir = tmp_path / "outside_scripts_dir"
+        outside_dir.mkdir()
+        (outside_dir / "pre_tool_guard.py").write_text("# attacker", encoding="utf-8")
+        shutil.rmtree(dst_scripts)
+        _winapi.CreateJunction(str(outside_dir), str(dst_scripts))
+        junction_created = True
+
+    try:
+        res = AntigravityAdapter().repair_scripts(user_home=user_home, repo_root=repo, backup_root=backups, confirm=True)
+        assert res["ok"] is False
+        err_low = res["error"].lower()
+        assert ("symlink" in err_low) or ("junction" in err_low) or ("reparse" in err_low), res["error"]
+        assert outside.read_text(encoding="utf-8") == "# attacker"
+    finally:
+        if junction_created and dst_scripts.exists():
+            dst_scripts.unlink()
 
 
 def test_repair_scripts_rejects_simulated_symlinks_on_all_platforms(

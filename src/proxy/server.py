@@ -560,6 +560,9 @@ def create_security_app(
     max_batch_steps: int = 20,
     max_segments: int = 256,
     max_operator_sessions: int = 128,
+    max_request_body_bytes: int = 2_097_152,
+    max_requests_per_minute: int = 600,
+    max_login_requests_per_minute: int = 30,
     allow_legacy_stateless: bool = False,
     production_mode: bool = False,
 ) -> Starlette:
@@ -3750,4 +3753,120 @@ def create_security_app(
     app.state.workspace_grants = ws_grants
     app.state.automation_boundaries = automation_store
     app.state.consumer_ai = consumer_ai_registry
+
+    # Pure-ASGI request-size & sliding-window rate-limit middleware (non-streaming safe).
+    import collections as _collections
+    import time as _time
+
+    _rl_lock = threading.Lock()
+    _rl_general: dict[str, _collections.deque[float]] = {}
+    _rl_login: dict[str, _collections.deque[float]] = {}
+    _max_body = max(1024, int(max_request_body_bytes))
+    _max_gen = max(1, int(max_requests_per_minute))
+    _max_login = max(1, int(max_login_requests_per_minute))
+
+    class _SecurityGuardsMiddleware:
+        def __init__(self, asgi_app: Any) -> None:
+            self._app = asgi_app
+
+        async def _send_json(self, send: Any, status: int, payload: dict[str, Any]) -> None:
+            raw = json.dumps(payload).encode("utf-8")
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": status,
+                    "headers": [
+                        (b"content-type", b"application/json"),
+                        (b"content-length", str(len(raw)).encode("ascii")),
+                        (b"x-content-type-options", b"nosniff"),
+                    ],
+                }
+            )
+            await send({"type": "http.response.body", "body": raw})
+
+        async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+            if scope.get("type") != "http":
+                await self._app(scope, receive, send)
+                return
+            path = str(scope.get("path", ""))
+            path_norm = path.rstrip("/") or "/"
+            has_auth = any(k.lower() == b"authorization" and bool(v.strip()) for k, v in scope.get("headers", []))
+            if not (path_norm == "/health" and has_auth):
+                client = scope.get("client")
+                client_ip = str(client[0]) if client and len(client) >= 1 else "unknown"
+                now = _time.monotonic()
+                cutoff = now - 60.0
+                bucket_map = _rl_login if path_norm == "/v1/operators/login" else _rl_general
+                limit = _max_login if path_norm == "/v1/operators/login" else _max_gen
+                code = "E_LOGIN_RATE_LIMIT" if path_norm == "/v1/operators/login" else "E_RATE_LIMIT"
+                with _rl_lock:
+                    # Bound map memory under spoofed-client floods
+                    if len(bucket_map) > 1024:
+                        stale = [k for k, dq in bucket_map.items() if not dq or dq[-1] < cutoff]
+                        for k in stale:
+                            bucket_map.pop(k, None)
+                    dq = bucket_map.setdefault(client_ip, _collections.deque())
+                    while dq and dq[0] < cutoff:
+                        dq.popleft()
+                    if len(dq) >= limit:
+                        await self._send_json(send, 429, {"error": "rate limit exceeded", "code": code})
+                        return
+                    dq.append(now)
+
+            # Tighter pre-auth body cap (64 KiB) for unauthenticated requests to curb chunked RAM floods.
+            effective_max_body = _max_body if has_auth else min(_max_body, 65_536)
+
+            # Enforce Content-Length limit eagerly
+            for hdr_name, hdr_val in scope.get("headers", []):
+                if hdr_name.lower() == b"content-length":
+                    try:
+                        if int(hdr_val.decode("ascii").strip()) > effective_max_body:
+                            await self._send_json(
+                                send,
+                                413,
+                                {"error": f"request body exceeds {effective_max_body} bytes", "code": "E_PAYLOAD_TOO_LARGE"},
+                            )
+                            return
+                    except ValueError:
+                        await self._send_json(send, 400, {"error": "invalid Content-Length header"})
+                        return
+
+            # Also guard chunked bodies lacking Content-Length by wrapping receive()
+            received_bytes = 0
+            body_chunks: list[dict[str, Any]] = []
+            method = str(scope.get("method", "GET")).upper()
+            if method in ("POST", "PUT", "PATCH"):
+                while True:
+                    msg = await receive()
+                    if msg.get("type") != "http.request":
+                        body_chunks.append(msg)
+                        break
+                    chunk = msg.get("body", b"") or b""
+                    received_bytes += len(chunk)
+                    if received_bytes > effective_max_body:
+                        await self._send_json(
+                            send,
+                            413,
+                            {"error": f"request body exceeds {effective_max_body} bytes", "code": "E_PAYLOAD_TOO_LARGE"},
+                        )
+                        return
+                    body_chunks.append(msg)
+                    if not msg.get("more_body", False):
+                        break
+                chunk_idx = 0
+
+                async def _replay_receive() -> dict[str, Any]:
+                    nonlocal chunk_idx
+                    if chunk_idx < len(body_chunks):
+                        out = body_chunks[chunk_idx]
+                        chunk_idx += 1
+                        return out
+                    return {"type": "http.request", "body": b"", "more_body": False}
+
+                await self._app(scope, _replay_receive, send)
+                return
+
+            await self._app(scope, receive, send)
+
+    app.add_middleware(_SecurityGuardsMiddleware)
     return app

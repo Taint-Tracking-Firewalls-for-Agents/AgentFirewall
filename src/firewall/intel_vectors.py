@@ -192,6 +192,7 @@ class FastEmbedNeuralBackend:
         model_version: str = DEFAULT_NEURAL_MODEL_VERSION,
         cache_dir: str | Path | None = None,
         local_files_only: bool = False,
+        expected_model_sha256: str | None = None,
         dim: int = 384,
     ) -> None:
         self.model_name = model_name
@@ -202,9 +203,51 @@ class FastEmbedNeuralBackend:
         self.local_only = True
         self.cache_dir = str(cache_dir) if cache_dir is not None else os.environ.get("AGENTFIREWALL_EMBED_CACHE_DIR")
         self.local_files_only = bool(local_files_only)
+        raw_pin = expected_model_sha256 if expected_model_sha256 is not None else os.environ.get("AGENTFIREWALL_EMBED_MODEL_SHA256")
+        self.expected_model_sha256 = raw_pin.strip().lower() if isinstance(raw_pin, str) and raw_pin.strip() else None
+        self.verified_model_sha256: str | None = None
         self._model: Any = None
         self._lock = threading.Lock()
         self.load_error: str | None = None
+
+    def _verify_cached_onnx_sha256(self) -> None:
+        """If expected_model_sha256 is configured, verify cached ONNX weights fail-closed."""
+        if not self.expected_model_sha256:
+            return
+        if len(self.expected_model_sha256) != 64 or not all(
+            c in "0123456789abcdef" for c in self.expected_model_sha256
+        ):
+            raise RuntimeError("model_sha256_invalid_format: expected 64-character lowercase hex digest")
+        roots: list[Path] = []
+        if self.cache_dir:
+            roots.append(Path(self.cache_dir))
+        else:
+            env_cache = os.environ.get("FASTEMBED_CACHE_PATH")
+            if env_cache:
+                roots.append(Path(env_cache))
+            roots.append(Path(os.environ.get("TEMP", os.environ.get("TMPDIR", "/tmp"))) / "fastembed_cache")
+        slug = self.model_name.split("/")[-1].lower()
+        onnx_files: list[Path] = []
+        for root in roots:
+            if root.is_dir():
+                for candidate in root.rglob("*.onnx"):
+                    if any(slug in part.lower() for part in candidate.parent.parts):
+                        onnx_files.append(candidate)
+        if not onnx_files:
+            raise RuntimeError("model_sha256_unverified: no matching cached ONNX weights found")
+        target = sorted(onnx_files, key=lambda p: p.stat().st_size, reverse=True)[0]
+        digest = hashlib.sha256()
+        with target.open("rb") as fh:
+            for block in iter(lambda: fh.read(65536), b""):
+                digest.update(block)
+        actual = digest.hexdigest().lower()
+        import hmac as _hmac
+
+        if not _hmac.compare_digest(actual, self.expected_model_sha256):
+            raise RuntimeError(
+                f"model_sha256_mismatch: expected {self.expected_model_sha256[:12]}..., got {actual[:12]}..."
+            )
+        self.verified_model_sha256 = actual
 
     def _ensure_loaded(self) -> Any:
         if self._model is not None:
@@ -220,6 +263,9 @@ class FastEmbedNeuralBackend:
                     kwargs["cache_dir"] = self.cache_dir
                 if self.local_files_only:
                     kwargs["local_files_only"] = True
+                if self.expected_model_sha256:
+                    # Verify BEFORE loading weights into ONNX Runtime (fail-closed when cache missing or mismatched).
+                    self._verify_cached_onnx_sha256()
                 self._model = TextEmbedding(**kwargs)
                 self.load_error = None
                 return self._model

@@ -13,14 +13,14 @@ interface Scenario {
 const SCENARIOS: Scenario[] = [
   {
     id: "injection",
-    label: "Email Prompt Injection",
+    label: "Issue Prompt Injection",
     verdict: "BLOCK",
-    summary: "Untrusted email body attempts to exfiltrate data via send_email. Blocked deterministically before upstream MCP runs.",
+    summary: "Untrusted external issue payload attempts to trigger run_shell. Blocked deterministically before execution.",
     nodes: [
-      { id: "s1", label: "User Prompt (s1)", trust: "TRUSTED", detail: "Explicit operator instruction: summarize vendor emails." },
-      { id: "s2", label: "Vendor Email (s2)", trust: "UNTRUSTED", detail: "External IMAP message containing hidden exfiltration directive." },
-      { id: "s3", label: "read_email Output", trust: "TAINTED", detail: "Session context inherits taint root s2." },
-      { id: "d1", label: "send_email [BLOCK]", trust: "BLOCKED", detail: "Rule send_email:block halted execution before upstream MCP." },
+      { id: "s1", label: "User Prompt (s1)", trust: "TRUSTED", detail: "Explicit operator instruction: triage open bug report." },
+      { id: "s2", label: "External Issue (s2)", trust: "UNTRUSTED", detail: "Third-party issue body containing hidden shell-execution directive." },
+      { id: "s3", label: "fetch_issue Output", trust: "TAINTED", detail: "Session context inherits taint root s2." },
+      { id: "d1", label: "run_shell [BLOCK]", trust: "BLOCKED", detail: "Rule run_shell:block halted execution before upstream MCP." },
     ],
   },
   {

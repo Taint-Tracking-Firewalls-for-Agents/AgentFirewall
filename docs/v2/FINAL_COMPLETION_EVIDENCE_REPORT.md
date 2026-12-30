@@ -1,5 +1,7 @@
 # AgentFirewall — Consolidated Project-Wide Acceptance Matrix & Final Evidence Report
 
+> **Post-Release Reconciliation Banner (2026-12-29):** Historical Sections 1–19 below preserve pre-release snapshots (`e750016` / `1.0.0` / `v2_0_closure_pkg/`). **Live state:** `v2.0.0` is published as `Latest` on GitHub (`88e48e9`, PR #5; `v1.0.0` untouched at `080cfc1`); `origin/main` is at `dc247c5` (PR #20–#23); `protect-main` enforces `12/12` checks. For the authoritative post-release baseline and excellence tracking, see [AGENTFIREWALL_FINAL_2_0_COMPLETION_AND_RELEASE_ASSESSMENT.md](AGENTFIREWALL_FINAL_2_0_COMPLETION_AND_RELEASE_ASSESSMENT.md) and [IMPROVEMENT_REGISTER.md](IMPROVEMENT_REGISTER.md).
+
 > **Date:** 2026-12-29 (local session)
 > **Git State:** Branch `security/codeql-high-alert-fixes` (`e750016`) · `v1.0.0` tag untouched at `d3d811c` · **`0` staged files**
 > **Release Boundary:** **Zero** staging, committing, pushing, merging, tagging, publishing, deploying, signing, or destructive cleanup operations were performed.

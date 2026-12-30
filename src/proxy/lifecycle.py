@@ -149,6 +149,9 @@ def _log_path(home: Path) -> Path:
 def _reject_symlink(path: Path) -> None:
     if path.is_symlink():
         raise PermissionError(f"Refusing to operate on symlinked runtime file: {path}")
+    is_junc = getattr(path, "is_junction", None)
+    if callable(is_junc) and is_junc():
+        raise PermissionError(f"Refusing to operate on junction/reparse runtime path: {path}")
 
 
 @contextmanager

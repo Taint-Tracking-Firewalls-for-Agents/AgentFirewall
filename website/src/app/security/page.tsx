@@ -34,7 +34,10 @@ export default function SecurityPage() {
       <section className="afw-card p-6 space-y-3 text-[13px]">
         <h2 className="text-xl font-bold">Unsigned Windows Executable &amp; Platform Scope</h2>
         <p style={{ color: "var(--muted)" }}>
-          The published <code>agentfirewall.exe</code> (v1.0.0) is <strong>unsigned</strong>. It does not carry a Microsoft Authenticode certificate and does not guarantee Windows SmartScreen or antivirus approval. Always verify downloaded binaries against the published <code>SHA256SUMS.txt</code> manifest before running.
+          The published <code>agentfirewall.exe</code> (<strong>v2.0.0</strong>, as well as historical v1.0.0) is <strong>unsigned</strong>. It does not carry a Microsoft Authenticode certificate and does not guarantee Windows SmartScreen or antivirus approval. Note the distinction: <strong>SHA-256 checksums (<code>SHA256SUMS.txt</code>) and Ed25519 release manifests verify integrity against the published hash/key</strong>; they are <strong>not</strong> Windows Authenticode executable code signatures.
+        </p>
+        <p style={{ color: "var(--muted)" }}>
+          Install Python packages strictly from <a href="https://github.com/Taint-Tracking-Firewalls-for-Agents/AgentFirewall/releases" target="_blank" rel="noreferrer" className="underline font-semibold" style={{ color: "var(--sec-trust)" }}>GitHub Releases</a> or source — do <strong>not</strong> run bare <code>pip install agentfirewall</code> (not published on PyPI by this project).
         </p>
         <p style={{ color: "var(--muted)" }}>
           Supported platforms: <strong>Windows 10/11 x64</strong> and <strong>Ubuntu 24.04 / WSL2</strong>. <strong>macOS is explicitly excluded</strong> because no Mac build/test environment is available.

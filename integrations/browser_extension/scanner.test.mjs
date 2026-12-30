@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 import "./scanner.js";
 import "./providers.js";
 
@@ -9,6 +10,7 @@ const {
   scanText,
   redactSecrets,
   inspectAttachment,
+  extractDocxText,
   isAllowedLoopbackUrl,
   isStrictLoopbackEngineUrl,
   luhnCheck,
@@ -355,9 +357,15 @@ test("live-caught redaction verification, multi-attachment banner merge, and pas
   assert.ok(content.includes("This editor blocked automatic removal"));
   assert.ok(content.includes("m365-chat-editor-target-element"));
 
-  // Multiple blocked attachments merge unique findings up to 6 instead of showing only the first file
-  assert.ok(content.includes("mergedFindings"));
-  assert.ok(content.includes("seenFindingKeys"));
+  // Multiple blocked attachments merge unique findings up to 6 across rolling window
+  assert.ok(content.includes("attachWindow"));
+  assert.ok(content.includes("attachWindow.seen"));
+  assert.ok(content.includes("top:16px;right:16px;"));
+  assert.ok(content.includes("Allow next send (15s)"));
+  assert.ok(content.includes("extractDocxText"));
+  assert.ok(content.includes("announceForScreenReader"));
+  assert.ok(content.includes('setAttribute("aria-atomic", "true")'));
+  assert.ok(content.includes("Invalidated extension context after reload must NEVER block visual warning banners"));
 
   // Paste ASK banner copy accurately explains Enter/Send approval step
   assert.ok(content.includes("press Enter / Send to review single-use approval."));
@@ -412,4 +420,122 @@ test("live-caught redaction verification, multi-attachment banner merge, and pas
   } finally {
     globalThis.document = origDoc;
   }
+});
+
+// ---------- Local Zero-Dependency DOCX Extraction & Hardening ----------
+
+function buildZip(entries) {
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+
+  for (const { name, data, method = 0 } of entries) {
+    const nameBuf = Buffer.from(name, "utf8");
+    const rawBuf = Buffer.isBuffer(data) ? data : Buffer.from(data, "utf8");
+    const compBuf = method === 8 ? zlib.deflateRawSync(rawBuf) : rawBuf;
+
+    const lh = Buffer.alloc(30);
+    lh.writeUInt32LE(0x04034b50, 0); // local header signature
+    lh.writeUInt16LE(20, 4); // version needed
+    lh.writeUInt16LE(0, 6); // flags
+    lh.writeUInt16LE(method, 8);
+    lh.writeUInt32LE(0, 14); // crc32 (unused by streaming extractor)
+    lh.writeUInt32LE(compBuf.length, 18);
+    lh.writeUInt32LE(rawBuf.length, 22);
+    lh.writeUInt16LE(nameBuf.length, 26);
+    lh.writeUInt16LE(0, 28); // extra len
+    localParts.push(lh, nameBuf, compBuf);
+
+    const ch = Buffer.alloc(46);
+    ch.writeUInt32LE(0x02014b50, 0); // central dir signature
+    ch.writeUInt16LE(20, 4); // version made by
+    ch.writeUInt16LE(20, 6); // version needed
+    ch.writeUInt16LE(0, 8); // flags
+    ch.writeUInt16LE(method, 10);
+    ch.writeUInt32LE(0, 16); // crc32
+    ch.writeUInt32LE(compBuf.length, 20);
+    ch.writeUInt32LE(rawBuf.length, 24);
+    ch.writeUInt16LE(nameBuf.length, 28);
+    ch.writeUInt16LE(0, 30); // extra len
+    ch.writeUInt16LE(0, 32); // comment len
+    ch.writeUInt16LE(0, 34); // disk
+    ch.writeUInt16LE(0, 36); // int attrs
+    ch.writeUInt32LE(0, 38); // ext attrs
+    ch.writeUInt32LE(offset, 42);
+    centralParts.push(ch, nameBuf);
+
+    offset += lh.length + nameBuf.length + compBuf.length;
+  }
+
+  const cdBuf = Buffer.concat(centralParts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(cdBuf.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  eocd.writeUInt16LE(0, 20);
+
+  return Buffer.concat([...localParts, cdBuf, eocd]);
+}
+
+test("extractDocxText parses STORE and DEFLATE word/*.xml locally and blocks secrets", async () => {
+  const synthKey = ["sk", "proj", "abcdefghijklmnopqrstuvwxyz123456"].join("-");
+  const xml = `<w:document><w:body><w:p><w:r><w:t>Config token: ${synthKey}</w:t></w:r></w:p></w:body></w:document>`;
+  const hdrXml = `<w:hdr><w:p><w:r><w:t>Header &amp; Note</w:t></w:r></w:p></w:hdr>`;
+
+  for (const method of [0, 8]) {
+    const zip = buildZip([
+      { name: "word/document.xml", data: xml, method },
+      { name: "word/header1.xml", data: hdrXml, method },
+      { name: "../../evil/secret.xml", data: "<w:t>TRAVERSAL_SHOULD_SKIP</w:t>", method: 0 },
+    ]);
+    const extracted = await extractDocxText(zip.buffer.slice(zip.byteOffset, zip.byteOffset + zip.byteLength));
+    assert.equal(extracted.supported, true, `method=${method} supported`);
+    assert.equal(extracted.truncated, false, `method=${method} not truncated`);
+    assert.ok(extracted.text.includes("Header & Note"), `method=${method} XML entities decoded`);
+    assert.ok(!extracted.text.includes("TRAVERSAL_SHOULD_SKIP"), "path traversal entry must be skipped");
+
+    const scan = inspectAttachment({ name: "report.docx", size: zip.length }, extracted.text);
+    assert.equal(scan.isDocxType, true);
+    assert.equal(scan.textInspected, true);
+    assert.equal(scan.verdict, "BLOCK", `method=${method} must BLOCK secret inside DOCX`);
+  }
+});
+
+test("extractDocxText enforces 256 KiB decompression cap (anti zip-bomb) and rejects malformed buffers", async () => {
+  const hugeText = "A".repeat(400_000);
+  const bombXml = `<w:document><w:body><w:p><w:r><w:t>${hugeText}</w:t></w:r></w:p></w:body></w:document>`;
+  const bombZip = buildZip([{ name: "word/document.xml", data: bombXml, method: 8 }]);
+  assert.ok(bombZip.length < 10_000, "DEFLATE bomb compresses small");
+
+  const res = await extractDocxText(bombZip.buffer.slice(bombZip.byteOffset, bombZip.byteOffset + bombZip.byteLength));
+  assert.equal(res.supported, true);
+  assert.equal(res.truncated, true, "must cap and report truncation");
+  assert.ok(res.text.length <= 262_144, "decompressed output must stay bounded <= 256 KiB");
+
+  // Malformed buffer fails safely without throwing and reports reason
+  const junk = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
+  const bad = await extractDocxText(junk);
+  assert.equal(bad.supported, false);
+  assert.equal(bad.text, "");
+  assert.equal(typeof bad.reason, "string");
+
+  // Over-128 entry archive rejected safely with explicit reason
+  const many = Array.from({ length: 129 }, (_, i) => ({ name: `word/header${i}.xml`, data: "<w:t>x</w:t>", method: 0 }));
+  const tooMany = buildZip(many);
+  const capped = await extractDocxText(tooMany);
+  assert.equal(capped.supported, false);
+  assert.equal(capped.truncated, true);
+  assert.equal(capped.reason, "too_many_entries");
+
+  // Split-run Word XML tags must NOT insert spaces that hide secrets (NEW-01)
+  const splitKeyA = "sk-pr";
+  const splitKeyB = "oj-abcdefghijklmnopqrstuvwxyz123456";
+  const splitXml = `<w:document><w:body><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>${splitKeyA}</w:t></w:r><w:r><w:t>${splitKeyB}</w:t></w:r></w:p></w:body></w:document>`;
+  const splitZip = buildZip([{ name: "word/document.xml", data: splitXml, method: 8 }]);
+  const splitRes = await extractDocxText(splitZip.buffer.slice(splitZip.byteOffset, splitZip.byteOffset + splitZip.byteLength));
+  assert.equal(splitRes.supported, true);
+  const splitScan = inspectAttachment({ name: "split.docx", size: splitZip.length }, splitRes.text);
+  assert.equal(splitScan.verdict, "BLOCK", "split-run secret inside DOCX must still BLOCK");
 });

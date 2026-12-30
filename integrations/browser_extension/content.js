@@ -24,9 +24,12 @@
   let providerMap = { chatgpt: true, claude: true, gemini: true, copilot: true };
   let prefs = scanner.normalizePrefs(scanner.DEFAULT_PREFS);
   let hostEl = null;
-  let pendingOnceBypass = null; // { fingerprint, expiresAt }
+  let liveAnnouncerEl = null; // Persistent light-DOM live region so Windows Narrator reliably announces alerts.
+  let pendingOnceBypass = null; // { exactText, targetEl, expiresAt }
   let lastHealthKey = "";
   let healthTimer = null;
+  // Rolling attachment finding window (merges per-file SPA change events so multi-blocked lists aren't dropped).
+  let attachWindow = { expiresAt: 0, verdict: "ALLOW", findings: [], seen: new Set(), note: "" };
 
   function isActive() {
     return Boolean(masterEnabled && providerMap[provider.id] !== false);
@@ -86,34 +89,70 @@
     hostEl = null;
   }
 
+  function announceForScreenReader(message) {
+    try {
+      if (!document || !document.documentElement) return;
+      if (!liveAnnouncerEl || !liveAnnouncerEl.isConnected) {
+        liveAnnouncerEl = document.createElement("div");
+        liveAnnouncerEl.setAttribute("role", "alert");
+        liveAnnouncerEl.setAttribute("aria-live", "assertive");
+        liveAnnouncerEl.setAttribute("aria-atomic", "true");
+        liveAnnouncerEl.style.cssText =
+          "position:fixed;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;";
+        document.documentElement.appendChild(liveAnnouncerEl);
+      }
+      liveAnnouncerEl.textContent = "";
+      const text = String(message || "").trim();
+      if (!text) return;
+      // Slight defer lets Chromium/UIA register the mutation on an existing live region.
+      window.setTimeout(() => {
+        try {
+          if (liveAnnouncerEl) liveAnnouncerEl.textContent = text;
+        } catch {
+          // Screen-reader announcer failure must never break banner display
+        }
+      }, 60);
+    } catch {
+      // Safe ignore
+    }
+  }
+
   function recordLocalEvent(result, action, surface) {
     const evt = scanner.toSanitizedEvent(provider.id, result, action, surface);
     if (hasChromeStorage()) {
-      chrome.storage.local.get(
-        { afw_blocks: 0, afw_asks: 0, afw_provider_stats: {}, afw_events: [] },
-        (res) => {
-          const stats = Object.assign({}, res.afw_provider_stats || {});
-          const pStat = Object.assign({ blocks: 0, asks: 0 }, stats[provider.id] || {});
-          let blocks = Number(res.afw_blocks || 0);
-          let asks = Number(res.afw_asks || 0);
-          if (result.verdict === "BLOCK") {
-            blocks += 1;
-            pStat.blocks += 1;
-          } else if (result.verdict === "ASK") {
-            asks += 1;
-            pStat.asks += 1;
+      try {
+        chrome.storage.local.get(
+          { afw_blocks: 0, afw_asks: 0, afw_provider_stats: {}, afw_events: [] },
+          (res) => {
+            try {
+              const stats = Object.assign({}, (res && res.afw_provider_stats) || {});
+              const pStat = Object.assign({ blocks: 0, asks: 0 }, stats[provider.id] || {});
+              let blocks = Number((res && res.afw_blocks) || 0);
+              let asks = Number((res && res.afw_asks) || 0);
+              if (result.verdict === "BLOCK") {
+                blocks += 1;
+                pStat.blocks += 1;
+              } else if (result.verdict === "ASK") {
+                asks += 1;
+                pStat.asks += 1;
+              }
+              stats[provider.id] = pStat;
+              const events = Array.isArray(res && res.afw_events) ? res.afw_events.slice(0, MAX_LOCAL_EVENTS - 1) : [];
+              events.unshift(evt);
+              chrome.storage.local.set({
+                afw_blocks: blocks,
+                afw_asks: asks,
+                afw_provider_stats: stats,
+                afw_events: events,
+              });
+            } catch {
+              // Storage callback safe on invalidated extension context
+            }
           }
-          stats[provider.id] = pStat;
-          const events = Array.isArray(res.afw_events) ? res.afw_events.slice(0, MAX_LOCAL_EVENTS - 1) : [];
-          events.unshift(evt);
-          chrome.storage.local.set({
-            afw_blocks: blocks,
-            afw_asks: asks,
-            afw_provider_stats: stats,
-            afw_events: events,
-          });
-        }
-      );
+        );
+      } catch {
+        // Invalidated extension context after reload must NEVER block visual warning banners
+      }
     }
 
     if (prefs.syncLocalEngine && typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.sendMessage) {
@@ -203,7 +242,7 @@
     hostEl = document.createElement("div");
     hostEl.setAttribute("data-afw-guard", "1");
     hostEl.style.cssText =
-      "all:initial;position:fixed;bottom:20px;right:20px;z-index:2147483647;";
+      "all:initial;position:fixed;top:16px;right:16px;z-index:2147483647;";
 
     // Closed Shadow DOM prevents page JS/CSS from querying or hiding banner internals.
     const root = hostEl.attachShadow ? hostEl.attachShadow({ mode: "closed" }) : hostEl;
@@ -212,7 +251,7 @@
     card.setAttribute("role", "alert");
     card.setAttribute("aria-live", "assertive");
     card.style.cssText = [
-      "max-width:430px",
+      "max-width:min(390px,calc(100vw - 32px))",
       "padding:14px 16px",
       "border-radius:12px",
       "font-family:system-ui,-apple-system,Segoe UI,sans-serif",
@@ -264,7 +303,7 @@
       : isBlock
         ? "Inspected locally in your browser. Nothing was sent to the provider."
         : opts.allowSendOnce
-          ? "Choose Redact to remove matched values, or Send once anyway for this exact text."
+          ? "Choose Redact to remove matched values, or click Allow next send (15s) and press Enter / Send again."
           : "Choose Redact to remove matched values, or press Enter / Send to review single-use approval.";
     card.appendChild(note);
 
@@ -350,7 +389,7 @@
     if (!isBlock && opts.allowSendOnce && typeof opts.exactText === "string") {
       const onceBtn = document.createElement("button");
       onceBtn.type = "button";
-      onceBtn.textContent = "Send once anyway";
+      onceBtn.textContent = "Allow next send (15s)";
       onceBtn.style.cssText =
         "padding:6px 10px;border-radius:7px;border:1px solid #fbbf24;background:#451a03;color:#fde68a;cursor:pointer;font-weight:600;font-size:12px;";
       onceBtn.addEventListener("click", () => {
@@ -376,6 +415,12 @@
     card.appendChild(actions);
     root.appendChild(card);
     (document.documentElement || document.body).appendChild(hostEl);
+
+    const findingText = (result.findings || [])
+      .slice(0, 6)
+      .map((f) => String(f.label || "Sensitive content detected"))
+      .join(". ");
+    announceForScreenReader(`${title.textContent}. ${findingText}. ${note.textContent}`);
   }
 
   function consumeOnceBypass(text, field) {
@@ -438,31 +483,31 @@
     const MAX_FILES = 25;
     const batch = allFiles.slice(0, MAX_FILES);
     let highestResult = null;
-    const mergedFindings = [];
-    const seenFindingKeys = new Set();
 
     function mergeBanner(res, note) {
+      const now = Date.now();
+      if (now > attachWindow.expiresAt) {
+        attachWindow = { expiresAt: now + 750, verdict: "ALLOW", findings: [], seen: new Set(), note: "" };
+      } else {
+        attachWindow.expiresAt = now + 750;
+      }
       for (const f of res.findings || []) {
         const key = `${f.id || ""}|${f.label || ""}`;
-        if (!seenFindingKeys.has(key)) {
-          seenFindingKeys.add(key);
-          mergedFindings.push(f);
+        if (!attachWindow.seen.has(key)) {
+          attachWindow.seen.add(key);
+          attachWindow.findings.push(f);
         }
       }
-      const nextVerdict =
-        highestResult && (highestResult.verdict === "BLOCK" || res.verdict !== "BLOCK")
-          ? highestResult.verdict
-          : res.verdict;
-      const nextNote =
-        highestResult && highestResult.verdict === "BLOCK" && res.verdict !== "BLOCK"
-          ? highestResult.note
-          : note;
+      if (res.verdict === "BLOCK" || attachWindow.verdict !== "BLOCK") {
+        attachWindow.verdict = res.verdict;
+        attachWindow.note = note;
+      }
       highestResult = Object.assign({}, res, {
-        verdict: nextVerdict,
-        findings: mergedFindings.slice(0, 6),
-        note: nextNote,
+        verdict: attachWindow.verdict,
+        findings: attachWindow.findings.slice(0, 6),
+        note: attachWindow.note,
       });
-      showBanner(highestResult, null, { isAttachment: true, surface, note: nextNote });
+      showBanner(highestResult, null, { isAttachment: true, surface, note: attachWindow.note });
     }
 
     for (const file of batch) {
@@ -482,7 +527,64 @@
         continue;
       }
 
-      if (initial.isTextType && file.size > 0 && typeof file.text === "function") {
+      if (initial.isDocxType && file.size > 0 && typeof file.arrayBuffer === "function" && typeof scanner.extractDocxText === "function") {
+        const warnUnreadableDocx = (reason) => {
+          const warnRes = {
+            verdict: prefs.blockOnAsk ? "BLOCK" : "ASK",
+            findings: [{
+              id: "attachment_docx_unreadable",
+              severity: "ASK",
+              category: "attachment",
+              label: `Attached DOCX could not be fully parsed locally (${reason || "unreadable"}) — review before sending`,
+              redactable: false,
+            }],
+            canRedact: false,
+          };
+          recordLocalEvent(warnRes, "warned_attachment", surface);
+          mergeBanner(warnRes, "Review this DOCX manually before uploading — local text extraction failed or hit safety limits.");
+        };
+        file
+          .arrayBuffer()
+          .then((buf) => scanner.extractDocxText(buf))
+          .then((extracted) => {
+            if (!extracted.supported) {
+              warnUnreadableDocx(extracted.reason);
+              return;
+            }
+            const deep = scanner.inspectAttachment(meta, extracted.text || "", prefs);
+            if (extracted.truncated) {
+              deep.findings.push({
+                id: "attachment_docx_truncated_warning",
+                severity: "ASK",
+                category: "attachment",
+                label: "DOCX exceeded 256 KiB decompressed limit; only initial XML text was scanned",
+                redactable: false,
+              });
+              if (deep.verdict === "ALLOW") {
+                deep.verdict = prefs.blockOnAsk ? "BLOCK" : "ASK";
+              }
+            }
+            if (deep.verdict !== "ALLOW") {
+              if (deep.verdict === "BLOCK" && sourceEl && sourceEl.tagName === "INPUT" && sourceEl.type === "file") {
+                try {
+                  sourceEl.value = "";
+                } catch {
+                  // Warn even if browser prevents clearing
+                }
+              }
+              recordLocalEvent(deep, deep.verdict === "BLOCK" ? "blocked_attachment" : "warned_attachment", surface);
+              mergeBanner(
+                deep,
+                deep.verdict === "BLOCK"
+                  ? "Blocked locally because secrets or payment data were detected inside the attached DOCX."
+                  : "Review this DOCX carefully before sending it to an external AI provider."
+              );
+            }
+          })
+          .catch(() => {
+            warnUnreadableDocx("read_error");
+          });
+      } else if (initial.isTextType && file.size > 0 && typeof file.text === "function") {
         const truncatedFile = file.size > scanner.MAX_ATTACHMENT_BYTES;
         const sliceObj = truncatedFile ? file.slice(0, scanner.MAX_ATTACHMENT_BYTES) : file;
         sliceObj

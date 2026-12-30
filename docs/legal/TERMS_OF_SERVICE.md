@@ -9,7 +9,7 @@
 > **Draft Notice:** This document is a draft requiring review by qualified legal counsel before public release. No warranty, SLA, or certified compliance is granted.
 
 ## 1. Software Scope
-AgentFirewall (`v1.0.0`) is open-source security software licensed under the **MIT License** (`Copyright (c) 2026 Mohan Mallempudi and Vignesh Koustubha Dhar Appana`; see [LICENSE](../../LICENSE)) that provides deterministic `ALLOW` / `ASK` / `BLOCK` policy evaluation, provenance tracking, personal automation boundaries, Device Privacy Guard defaults, OS-level subprocess isolation primitives, and MCP reverse-proxy enforcement for supported Windows 10/11 (x64) and Ubuntu 24.04 / WSL2 workflows.
+AgentFirewall (`v2.0.0`) is open-source security software licensed under the **MIT License** (`Copyright (c) 2026 Mohan Mallempudi and Vignesh Koustubha Dhar Appana`; see [LICENSE](../../LICENSE)) that provides deterministic `ALLOW` / `ASK` / `BLOCK` policy evaluation, provenance tracking, personal automation boundaries, Device Privacy Guard defaults, OS-level subprocess isolation primitives, Consumer AI MV3 browser protection, and MCP reverse-proxy enforcement for supported Windows 10/11 (x64) and Ubuntu 24.04 / WSL2 workflows.
 
 ## 2. User Responsibilities
 You are responsible for:

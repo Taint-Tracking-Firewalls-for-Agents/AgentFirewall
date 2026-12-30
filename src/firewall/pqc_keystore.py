@@ -8,7 +8,8 @@ Security invariants:
   (`compromised` cannot downgrade to `revoked`; backups and migrations can NEVER resurrect
   a locally `revoked` or `compromised` key back to `active` or `rotated`).
 - Honest threat-model note: `metadata.json` and `trust_anchors.json` rely on OS directory ACLs
-  against local filesystem tampering unless paired with an external pinned trust anchor.
+  against local filesystem tampering unless paired with an external pinned trust anchor or
+  optional `metadata_hmac_key` / `AGENTFIREWALL_KEYSTORE_HMAC_KEY` (`metadata.json.hmac`).
 - Lifecycle audit events are emitted safely outside the keystore lock with zero secret material.
 """
 from __future__ import annotations
@@ -17,6 +18,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 import json
+import os
 from pathlib import Path
 import threading
 from typing import Any, Callable
@@ -61,6 +63,7 @@ class PQCKeyStore:
         store_dir: str | Path,
         *,
         on_event: LifecycleEventCallback | None = None,
+        metadata_hmac_key: str | bytes | None = None,
     ) -> None:
         self.store_dir = Path(store_dir)
         if self.store_dir.exists():
@@ -68,7 +71,21 @@ class PQCKeyStore:
         self.store_dir.mkdir(parents=True, exist_ok=True)
         _apply_restrictive_permissions(self.store_dir, is_dir=True)
         self._meta_path = self.store_dir / "metadata.json"
+        self._meta_hmac_path = self.store_dir / "metadata.json.hmac"
+        raw_hmac = (
+            metadata_hmac_key
+            if metadata_hmac_key is not None
+            else os.environ.get("AGENTFIREWALL_KEYSTORE_HMAC_KEY")
+        )
+        if raw_hmac:
+            key_bytes = raw_hmac.encode("utf-8") if isinstance(raw_hmac, str) else bytes(raw_hmac)
+            if len(key_bytes) < 16:
+                raise ValueError("metadata_hmac_key must be at least 16 bytes")
+            self._meta_hmac_key: bytes | None = key_bytes
+        else:
+            self._meta_hmac_key = None
         self._anchors_path = self.store_dir / "trust_anchors.json"
+        self._anchors_hmac_path = self.store_dir / "trust_anchors.json.hmac"
         self._keys_dir = self.store_dir / "keys"
         if self._keys_dir.exists():
             _assert_not_reparse(self._keys_dir)
@@ -100,14 +117,55 @@ class PQCKeyStore:
         if not self._meta_path.exists():
             return {"version": 1, "keys": {}}
         _assert_not_reparse(self._meta_path)
-        data = json.loads(self._meta_path.read_text(encoding="utf-8"))
+        raw_text = self._meta_path.read_text(encoding="utf-8")
+        if self._meta_hmac_key is not None:
+            _assert_not_reparse(self._meta_hmac_path)
+            if not self._meta_hmac_path.is_file():
+                raise ValueError("PQC keystore metadata HMAC file missing (failing closed)")
+            expected = hmac.new(self._meta_hmac_key, raw_text.encode("utf-8"), hashlib.sha256).hexdigest()
+            actual = self._meta_hmac_path.read_text(encoding="utf-8").strip().lower()
+            if not hmac.compare_digest(actual, expected):
+                raise ValueError("PQC keystore metadata HMAC verification failed (possible tampering)")
+        data = json.loads(raw_text)
         if not isinstance(data, dict) or not isinstance(data.get("keys"), dict):
             raise ValueError("Corrupted PQC keystore metadata")
         return data
 
     def _save_meta(self, meta: dict[str, Any]) -> None:
         _assert_not_reparse(self._meta_path)
-        _atomic_write_text(self._meta_path, json.dumps(meta, indent=2, sort_keys=True) + "\n", mode=0o600)
+        rendered = json.dumps(meta, indent=2, sort_keys=True) + "\n"
+        _atomic_write_text(self._meta_path, rendered, mode=0o600)
+        if self._meta_hmac_key is not None:
+            _assert_not_reparse(self._meta_hmac_path)
+            tag = hmac.new(self._meta_hmac_key, rendered.encode("utf-8"), hashlib.sha256).hexdigest()
+            _atomic_write_text(self._meta_hmac_path, tag + "\n", mode=0o600)
+
+    def _load_anchors(self) -> dict[str, Any]:
+        if not self._anchors_path.exists():
+            return {}
+        _assert_not_reparse(self._anchors_path)
+        raw_text = self._anchors_path.read_text(encoding="utf-8")
+        if self._meta_hmac_key is not None:
+            _assert_not_reparse(self._anchors_hmac_path)
+            if not self._anchors_hmac_path.is_file():
+                raise ValueError("PQC keystore trust anchors HMAC file missing (failing closed)")
+            expected = hmac.new(self._meta_hmac_key, raw_text.encode("utf-8"), hashlib.sha256).hexdigest()
+            actual = self._anchors_hmac_path.read_text(encoding="utf-8").strip().lower()
+            if not hmac.compare_digest(actual, expected):
+                raise ValueError("PQC keystore trust anchors HMAC verification failed (possible tampering)")
+        data = json.loads(raw_text)
+        if not isinstance(data, dict):
+            raise ValueError("Corrupted trust anchors file")
+        return data
+
+    def _save_anchors(self, anchors: dict[str, Any]) -> None:
+        _assert_not_reparse(self._anchors_path)
+        rendered = json.dumps(anchors, indent=2, sort_keys=True) + "\n"
+        _atomic_write_text(self._anchors_path, rendered, mode=0o600)
+        if self._meta_hmac_key is not None:
+            _assert_not_reparse(self._anchors_hmac_path)
+            tag = hmac.new(self._meta_hmac_key, rendered.encode("utf-8"), hashlib.sha256).hexdigest()
+            _atomic_write_text(self._anchors_hmac_path, tag + "\n", mode=0o600)
 
     def _key_file(self, kid: str) -> Path:
         if not kid or not all(c in "0123456789abcdef" for c in kid):
@@ -280,17 +338,11 @@ class PQCKeyStore:
         if not clean_alias:
             raise ValueError("Trust anchor alias must be non-empty")
         with self._lock:
-            anchors: dict[str, Any] = {}
-            if self._anchors_path.exists():
-                _assert_not_reparse(self._anchors_path)
-                loaded = json.loads(self._anchors_path.read_text(encoding="utf-8"))
-                if not isinstance(loaded, dict):
-                    raise ValueError("Corrupted trust anchors file")
-                anchors = loaded
+            anchors: dict[str, Any] = self._load_anchors() if self._anchors_path.exists() else {}
             if clean_alias in anchors and not replace:
                 raise FileExistsError(f"Trust anchor '{clean_alias}' already pinned; pass replace=True to overwrite")
             anchors[clean_alias] = public_key.to_spki_bundle()
-            _atomic_write_text(self._anchors_path, json.dumps(anchors, indent=2, sort_keys=True) + "\n", mode=0o600)
+            self._save_anchors(anchors)
             ev = self._make_event("trust_anchor_pinned", kid=public_key.key_id(), kind="signing", detail=f"alias={clean_alias}")
         self._emit_events([ev])
 
@@ -298,9 +350,8 @@ class PQCKeyStore:
         clean_alias = (alias or "").strip()
         if not self._anchors_path.exists():
             raise KeyError("No trust anchors provisioned")
-        _assert_not_reparse(self._anchors_path)
-        anchors = json.loads(self._anchors_path.read_text(encoding="utf-8"))
-        if not isinstance(anchors, dict) or clean_alias not in anchors:
+        anchors = self._load_anchors()
+        if clean_alias not in anchors:
             raise KeyError(f"Unknown trust anchor: {clean_alias}")
         return HybridSigningPublicKey.from_spki_bundle(anchors[clean_alias])
 
@@ -321,13 +372,7 @@ class PQCKeyStore:
                 bundle = json.loads(raw_bytes.decode("utf-8"))
                 _assert_bundle_encrypted_pems(bundle)
                 encrypted_files[kid] = bundle
-            anchors: dict[str, Any] = {}
-            if self._anchors_path.exists():
-                _assert_not_reparse(self._anchors_path)
-                loaded_anchors = json.loads(self._anchors_path.read_text(encoding="utf-8"))
-                if not isinstance(loaded_anchors, dict):
-                    raise ValueError("Corrupted trust anchors file")
-                anchors = loaded_anchors
+            anchors: dict[str, Any] = self._load_anchors() if self._anchors_path.exists() else {}
             snapshot = {
                 "format": "agentfirewall-pqc-backup-v1",
                 "exported_at": _utc_now().isoformat(),
@@ -406,12 +451,7 @@ class PQCKeyStore:
 
             self._save_meta({"version": snap_meta.get("version", 1), "keys": merged_keys})
             if anchors:
-                _assert_not_reparse(self._anchors_path)
-                _atomic_write_text(
-                    self._anchors_path,
-                    json.dumps(anchors, indent=2, sort_keys=True) + "\n",
-                    mode=0o600,
-                )
+                self._save_anchors(anchors)
             ev = self._make_event("backup_restored", detail=f"keys={len(validated_writes)}")
             result = {"ok": True, "restored_keys": len(validated_writes), "sha256": digest}
         self._emit_events([ev])
