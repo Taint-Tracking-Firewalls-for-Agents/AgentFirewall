@@ -41,6 +41,19 @@ export default function DocsPage() {
           Protects free and paid web accounts on <strong>ChatGPT</strong>, <strong>Claude</strong>, <strong>Google Gemini</strong>, and consumer <strong>Microsoft Copilot</strong> (<code>copilot.com</code>). Everything runs 100% locally in your browser.
         </p>
 
+        <div className="afw-alt p-3.5 text-[13px]">
+          <strong style={{ color: "var(--ink)" }}>One-click install (recommended for Chrome &amp; Edge):</strong>{" "}
+          <a
+            href="https://chromewebstore.google.com/detail/agentfirewall-guard-for-c/jcldobkfcieedfigjmpafenaachfjlei"
+            target="_blank"
+            rel="noreferrer"
+            className="underline font-medium"
+            style={{ color: "var(--accent)" }}
+          >
+            Install AgentFirewall from the Chrome Web Store →
+          </a>
+        </div>
+
         <ol className="space-y-3 list-decimal list-inside">
           <li>
             <strong>Open Extensions Manager:</strong>
@@ -64,7 +77,7 @@ export default function DocsPage() {
 
         <div className="afw-alt p-3.5 text-[12px] space-y-1" style={{ color: "var(--muted)" }}>
           <div><strong style={{ color: "var(--ink)" }}>What it catches:</strong> API keys, private keys, Luhn payment cards, SSNs, risky URLs, prompt injections, and credential files (<code>.env</code>, <code>.pem</code>, <code>.key</code>).</div>
-          <div><strong style={{ color: "var(--ink)" }}>Honest limits:</strong> Tested live on Chrome <code>159.0.8154.113</code> (Edge unpacked load verified). Binary files (<code>.pdf</code>, <code>.docx</code>, images, <code>.bin</code>) are not parsed inside the browser, and Microsoft Copilot&apos;s rich-text editor requires pressing <code>Ctrl+A</code> → <code>Backspace</code> for manual removal.</div>
+          <div><strong style={{ color: "var(--ink)" }}>Honest limits:</strong> Tested live on Chrome <code>159.0.8154.113</code> (Edge supported via Chrome Web Store). Local <code>.docx</code> and uncompressed/<code>FlateDecode</code> <code>.pdf</code> text streams are scanned up to 256 KiB decompressed; <code>.pptx</code>, <code>.xlsx</code>, scanned image-only PDFs, and images are not parsed in-browser (encrypted/unreadable files trigger an honest <code>ASK</code> warning), and Microsoft Copilot&apos;s rich-text editor requires pressing <code>Ctrl+A</code> → <code>Backspace</code> for manual removal.</div>
         </div>
       </section>
 
