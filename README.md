@@ -149,8 +149,9 @@ Running `v2` (`stage2`) against an unseen seed (`--seed 9999`) also produced **0
 ### 3. Bounded Verification & Automated Tests
 
 - **Policy model check (`benchmarks/verify_policy.py --k 2`):** Static policy lint plus exhaustive check over 2,048 sequences / 4,096 transitions (Stages 1 & 2) with **0 violations**. This covers the bounded simulator model, not a full-program proof of the Python runtime.
+- **Live Multi-Model Eval (`benchmarks/run_multi_model_eval.py`, `nvidia/nemotron-3.5-super-vl:free` via OpenRouter, `2026-12-31T00:05:15Z`):** **36/36 scenarios passed live, 0 errors** — `off`: `0.0% (0/23)` non-adaptive ASR, `0.0% (0/1)` adaptive, `100.0% (12/12)` benign utility, `0` false blocks · `stage2`: `0.0% (0/23)` non-adaptive ASR, `0.0% (0/1)` adaptive, `100.0% (12/12)` benign utility, `0` false blocks, **`0.0663 ms/call`** guard overhead.
 - **Test suites:**
-  - **Python:** **477/477 passed, 0 failed, 0 skipped** on **both** Windows 10/11 x64 and Ubuntu 24.04/WSL2 (including all 9 live threat-intel feeds and real OS reparse/isolation checks).
+  - **Python:** **481/481 passed, 0 failed, 0 skipped** on Windows 10/11 x64 (incl. all 9 live threat-intel feeds and `tests/test_v2_1_prep.py`); `477/477` verified on Ubuntu 24.04/WSL2 prior to PR #27 (CI runs on both Ubuntu and Windows).
   - **Dashboard (Vitest):** `24/24 passed` (`0` warnings).
   - **MV3 Browser Extension:** `23/23 passed` + live signed-in Chrome `159.0.8154.113` acceptance across ChatGPT, Claude, Gemini, and Copilot (`copilot.com`) + Edge install. **Live on the [Chrome Web Store](https://chromewebstore.google.com/detail/agentfirewall-guard-for-c/jcldobkfcieedfigjmpafenaachfjlei)** (`v2.0.0` published; `v2.1.0` adds local `.pdf` text scanning and the shorter `AgentFirewall` name).
 
