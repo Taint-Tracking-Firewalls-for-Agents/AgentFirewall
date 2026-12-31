@@ -341,7 +341,77 @@
     return { text: out, nextIdx: i };
   }
 
-  function decodePdfHexString(src, startIdx) {
+  function decodeHexToUnicode(hex) {
+    const clean = String(hex || "").replace(/\s+/g, "");
+    if (!clean || clean.length % 2 !== 0) return "";
+    let out = "";
+    for (let j = 0; j + 3 < clean.length; j += 4) {
+      const cp = parseInt(clean.slice(j, j + 4), 16);
+      if (!Number.isNaN(cp) && cp > 0) out += String.fromCharCode(cp);
+    }
+    if (!out && clean.length === 2) {
+      const cp = parseInt(clean, 16);
+      if (!Number.isNaN(cp) && cp > 0) out = String.fromCharCode(cp);
+    }
+    return out;
+  }
+
+  function parseToUnicodeCMap(cmapText, map) {
+    const MAX_CMAP_ENTRIES = 8192;
+    let added = map.size;
+    // beginbfchar: <src> <dst>
+    const bfcharBlocks = String(cmapText || "").matchAll(/beginbfchar([\s\S]*?)endbfchar/gi);
+    for (const block of bfcharBlocks) {
+      const pairs = block[1].matchAll(/<([0-9A-Fa-f\s]+)>\s*<([0-9A-Fa-f\s]+)>/g);
+      for (const pair of pairs) {
+        if (added >= MAX_CMAP_ENTRIES) return;
+        const srcHex = pair[1].replace(/\s+/g, "").toUpperCase();
+        const dstStr = decodeHexToUnicode(pair[2]);
+        if (srcHex && dstStr) {
+          map.set(srcHex, dstStr);
+          added++;
+        }
+      }
+    }
+    // beginbfrange: <start> <end> <dst> OR <start> <end> [<u1> <u2> ...]
+    const bfrangeBlocks = String(cmapText || "").matchAll(/beginbfrange([\s\S]*?)endbfrange/gi);
+    for (const block of bfrangeBlocks) {
+      const body = block[1];
+      const rx = /<([0-9A-Fa-f\s]+)>\s*<([0-9A-Fa-f\s]+)>\s*(?:\[([\s\S]*?)\]|<([0-9A-Fa-f\s]+)>)/g;
+      for (const m of body.matchAll(rx)) {
+        const startHex = m[1].replace(/\s+/g, "");
+        const endHex = m[2].replace(/\s+/g, "");
+        const width = startHex.length;
+        const start = parseInt(startHex, 16);
+        const end = parseInt(endHex, 16);
+        if (Number.isNaN(start) || Number.isNaN(end) || end < start || end - start > 1024) continue;
+        if (m[3] !== undefined) {
+          const items = Array.from(m[3].matchAll(/<([0-9A-Fa-f\s]+)>/g));
+          for (let k = 0; k < items.length && start + k <= end && added < MAX_CMAP_ENTRIES; k++) {
+            const key = (start + k).toString(16).toUpperCase().padStart(width, "0");
+            const dstStr = decodeHexToUnicode(items[k][1]);
+            if (dstStr) {
+              map.set(key, dstStr);
+              added++;
+            }
+          }
+        } else if (m[4] !== undefined) {
+          const dstStart = parseInt(m[4].replace(/\s+/g, ""), 16);
+          if (Number.isNaN(dstStart)) continue;
+          for (let k = 0; start + k <= end && added < MAX_CMAP_ENTRIES; k++) {
+            const key = (start + k).toString(16).toUpperCase().padStart(width, "0");
+            const cp = dstStart + k;
+            if (cp > 0 && cp <= 0xffff) {
+              map.set(key, String.fromCharCode(cp));
+              added++;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  function decodePdfHexString(src, startIdx, unicodeMap) {
     let i = startIdx + 1; // skip '<'
     let hex = "";
     while (i < src.length && src[i] !== ">") {
@@ -351,6 +421,24 @@
     }
     if (i < src.length && src[i] === ">") i++;
     if (hex.length % 2 === 1) hex += "0";
+
+    // Decode Identity-H / CIDFont 2-byte glyph IDs via parsed /ToUnicode CMap (Word, Docs, Preview PDFs).
+    if (unicodeMap && unicodeMap.size > 0 && hex.length >= 4 && hex.length % 4 === 0) {
+      let mapped = "";
+      let hits = 0;
+      const upper = hex.toUpperCase();
+      for (let j = 0; j + 3 < upper.length; j += 4) {
+        const key = upper.slice(j, j + 4);
+        if (unicodeMap.has(key)) {
+          mapped += unicodeMap.get(key);
+          hits++;
+        }
+      }
+      if (hits > 0) {
+        return { text: mapped, nextIdx: i };
+      }
+    }
+
     const bytes = [];
     for (let j = 0; j + 1 < hex.length; j += 2) {
       const val = parseInt(hex.slice(j, j + 2), 16);
@@ -373,7 +461,7 @@
     return { text: out, nextIdx: i };
   }
 
-  function extractPdfTextFromContentStream(content) {
+  function extractPdfTextFromContentStream(content, unicodeMap) {
     const out = [];
     let i = 0;
     const len = content.length;
@@ -398,7 +486,7 @@
         continue;
       }
       if (ch === "<" && content[i + 1] !== "<") {
-        const res = decodePdfHexString(content, i);
+        const res = decodePdfHexString(content, i, unicodeMap);
         i = res.nextIdx;
         let p = i;
         while (p < len && /\s/.test(content[p])) p++;
@@ -419,7 +507,7 @@
             seg += res.text;
             i = res.nextIdx;
           } else if (c === "<" && content[i + 1] !== "<") {
-            const res = decodePdfHexString(content, i);
+            const res = decodePdfHexString(content, i, unicodeMap);
             seg += res.text;
             i = res.nextIdx;
           } else if (c === "-" || (c >= "0" && c <= "9")) {
@@ -503,7 +591,8 @@
       return { text: "", truncated: false, supported: false, reason: "encrypted_pdf" };
     }
 
-    const parts = [];
+    const unicodeMap = new Map();
+    const contentStreams = [];
     let budget = MAX_PDF_DECOMPRESSED_BYTES;
     let truncated = false;
     let unsupportedFilterSeen = false;
@@ -542,8 +631,12 @@
 
       pos = endIdx + 9;
 
-      // Skip image / font-binary streams
-      if (/\/Subtype\s*\/Image\b/.test(dict) || /\/(?:DCTDecode|JPXDecode|JBIG2Decode|CCITTFaxDecode)\b/.test(dict)) {
+      // Skip image, metadata XML, and embedded font-binary (/Length1) streams
+      if (
+        /\/Subtype\s*\/(?:Image|XML)\b/.test(dict) ||
+        /\/(?:DCTDecode|JPXDecode|JBIG2Decode|CCITTFaxDecode)\b/.test(dict) ||
+        /\/Length1\b/.test(dict)
+      ) {
         continue;
       }
 
@@ -571,11 +664,19 @@
 
       budget -= rawBytes.byteLength;
       const content = latin1.decode(rawBytes);
-      // Only parse content streams with text-showing operators
-      if (content.includes("BT") || content.includes("Tj") || content.includes("TJ")) {
-        const extracted = extractPdfTextFromContentStream(content);
-        if (extracted) parts.push(extracted);
+      // Pass 1: collect /ToUnicode CMaps first (Word, Google Docs, macOS Preview Identity-H PDFs)
+      if (content.includes("begincmap") || content.includes("beginbfchar") || content.includes("beginbfrange")) {
+        parseToUnicodeCMap(content, unicodeMap);
+      } else if (content.includes("BT") || content.includes("Tj") || content.includes("TJ")) {
+        contentStreams.push(content);
       }
+    }
+
+    // Pass 2: decode all content streams with merged /ToUnicode CMap
+    const parts = [];
+    for (const content of contentStreams) {
+      const extracted = extractPdfTextFromContentStream(content, unicodeMap);
+      if (extracted) parts.push(extracted);
     }
 
     if (streamCount >= MAX_PDF_STREAMS && pos < buf.byteLength) {

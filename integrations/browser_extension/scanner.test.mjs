@@ -614,3 +614,39 @@ test("extractPdfText handles encrypted, scanned, malformed, and deflate-bomb PDF
   assert.equal(bombRes.truncated, true);
   assert.ok(bombRes.text.length <= 262_144);
 });
+
+test("extractPdfText decodes Identity-H ToUnicode CMap PDFs (Microsoft Word / Google Docs / Preview)", async () => {
+  const cmap = [
+    "/CIDInit /ProcSet findresource begin",
+    "12 dict begin",
+    "begincmap",
+    "2 beginbfrange",
+    "<0001> <0007> [<0073> <006B> <002D> <0070> <0072> <006F> <006A>]",
+    "<0008> <0010> <0061>",
+    "endbfrange",
+    "1 beginbfchar",
+    "<0099> <007A>",
+    "endbfchar",
+    "endcmap",
+  ].join("\n");
+  // Maps to: sk-proj-abcdefghizzzzz (we also include digits via sequential range)
+  const cmapWithDigits = cmap.replace(
+    "2 beginbfrange",
+    "4 beginbfrange"
+  ).replace(
+    "endbfrange",
+    "<0011> <001A> <0030>\n<001B> <0024> <006A>\nendbfrange"
+  );
+  // sk-proj- (0001..0007 + 0003) + abcdefghi (0008..0010) + jklmnopqrs (001B..0024) + 123456 (0012..0017)
+  const content = "BT /F1 12 Tf [<00010002>] TJ ET\nBT /F1 12 Tf [<0003>] TJ ET\nBT /F1 12 Tf [<00040005000600070003>] TJ ET\nBT /F1 12 Tf [<00080009000A000B000C000D000E000F0010001B001C001D001E001F00200021002200230024001200130014001500160017>] TJ ET";
+  const wordPdf = buildMinimalPdf([
+    { data: content, compress: true },
+    { data: cmapWithDigits, compress: true },
+  ]);
+  const res = await extractPdfText(wordPdf);
+  assert.equal(res.supported, true);
+  assert.equal(res.text, "sk-proj-abcdefghijklmnopqrs123456");
+  const scan = inspectAttachment({ name: "word-export.pdf", size: wordPdf.length }, res.text);
+  assert.equal(scan.verdict, "BLOCK");
+  assert.ok(scan.findings.some((f) => f.id === "attachment_secret_openai_key"));
+});
