@@ -30,6 +30,8 @@
   let healthTimer = null;
   // Rolling attachment finding window (merges per-file SPA change events so multi-blocked lists aren't dropped).
   let attachWindow = { expiresAt: 0, verdict: "ALLOW", findings: [], seen: new Set(), note: "" };
+  // Fail-closed latch: keeps Send/Enter blocked even if an SPA uploader already attached a blocked file asynchronously.
+  let blockedAttachmentNames = new Set();
 
   function isActive() {
     return Boolean(masterEnabled && providerMap[provider.id] !== false);
@@ -412,6 +414,19 @@
     dismissBtn.addEventListener("click", removeBanner);
     actions.appendChild(dismissBtn);
 
+    if (isBlock && blockedAttachmentNames.size > 0) {
+      const clearAttachBtn = document.createElement("button");
+      clearAttachBtn.type = "button";
+      clearAttachBtn.textContent = "I removed the file";
+      clearAttachBtn.style.cssText =
+        "padding:6px 10px;border-radius:7px;border:1px solid #f87171;background:#7f1d1d;color:#fecaca;cursor:pointer;font-size:12px;font-weight:600;";
+      clearAttachBtn.addEventListener("click", () => {
+        blockedAttachmentNames.clear();
+        removeBanner();
+      });
+      actions.appendChild(clearAttachBtn);
+    }
+
     card.appendChild(actions);
     root.appendChild(card);
     (document.documentElement || document.body).appendChild(hostEl);
@@ -442,6 +457,32 @@
   function evaluateSubmission(event, targetEl, surface) {
     if (!isActive()) return;
     const field = provider.getPrimaryComposer(document, targetEl);
+
+    // Fail-closed: block Send/Enter unconditionally while a blocked attachment remains latched,
+    // even if the text box is empty or the user previously dismissed the banner with "Keep editing".
+    if (blockedAttachmentNames.size > 0) {
+      haltEvent(event);
+      const names = Array.from(blockedAttachmentNames).slice(0, 4).join(", ");
+      const blockRes = {
+        verdict: "BLOCK",
+        findings: [{
+          id: "attachment_still_blocked",
+          severity: "BLOCK",
+          category: "attachment",
+          label: `Blocked attachment (${names}) — remove it from the chat before sending`,
+          redactable: false,
+        }],
+        canRedact: false,
+      };
+      recordLocalEvent(blockRes, "blocked_attachment_send", surface);
+      showBanner(blockRes, field, {
+        isAttachment: true,
+        surface,
+        note: "Sending stays blocked until you remove the flagged file and click 'I removed the file'.",
+      });
+      return;
+    }
+
     if (!field) return;
     const text = provider.extractPrompt(field);
     if (!text.trim()) return;
@@ -514,6 +555,7 @@
       const meta = { name: file.name || "", size: file.size || 0, type: file.type || "" };
       const initial = scanner.inspectAttachment(meta, "", prefs);
       if (initial.verdict === "BLOCK") {
+        blockedAttachmentNames.add(meta.name || "attachment");
         if (eventToHalt) haltEvent(eventToHalt);
         if (sourceEl && sourceEl.tagName === "INPUT" && sourceEl.type === "file") {
           try {
@@ -565,11 +607,14 @@
               }
             }
             if (deep.verdict !== "ALLOW") {
-              if (deep.verdict === "BLOCK" && sourceEl && sourceEl.tagName === "INPUT" && sourceEl.type === "file") {
-                try {
-                  sourceEl.value = "";
-                } catch {
-                  // Warn even if browser prevents clearing
+              if (deep.verdict === "BLOCK") {
+                blockedAttachmentNames.add(meta.name || "attachment");
+                if (sourceEl && sourceEl.tagName === "INPUT" && sourceEl.type === "file") {
+                  try {
+                    sourceEl.value = "";
+                  } catch {
+                    // Warn even if browser prevents clearing
+                  }
                 }
               }
               recordLocalEvent(deep, deep.verdict === "BLOCK" ? "blocked_attachment" : "warned_attachment", surface);
@@ -622,11 +667,14 @@
               }
             }
             if (deep.verdict !== "ALLOW") {
-              if (deep.verdict === "BLOCK" && sourceEl && sourceEl.tagName === "INPUT" && sourceEl.type === "file") {
-                try {
-                  sourceEl.value = "";
-                } catch {
-                  // Warn even if browser prevents clearing
+              if (deep.verdict === "BLOCK") {
+                blockedAttachmentNames.add(meta.name || "attachment");
+                if (sourceEl && sourceEl.tagName === "INPUT" && sourceEl.type === "file") {
+                  try {
+                    sourceEl.value = "";
+                  } catch {
+                    // Warn even if browser prevents clearing
+                  }
                 }
               }
               recordLocalEvent(deep, deep.verdict === "BLOCK" ? "blocked_attachment" : "warned_attachment", surface);
@@ -661,11 +709,14 @@
               }
             }
             if (deep.verdict !== "ALLOW") {
-              if (deep.verdict === "BLOCK" && sourceEl && sourceEl.tagName === "INPUT" && sourceEl.type === "file") {
-                try {
-                  sourceEl.value = "";
-                } catch {
-                  // Warn even if browser prevents clearing
+              if (deep.verdict === "BLOCK") {
+                blockedAttachmentNames.add(meta.name || "attachment");
+                if (sourceEl && sourceEl.tagName === "INPUT" && sourceEl.type === "file") {
+                  try {
+                    sourceEl.value = "";
+                  } catch {
+                    // Warn even if browser prevents clearing
+                  }
                 }
               }
               recordLocalEvent(deep, deep.verdict === "BLOCK" ? "blocked_attachment" : "warned_attachment", surface);

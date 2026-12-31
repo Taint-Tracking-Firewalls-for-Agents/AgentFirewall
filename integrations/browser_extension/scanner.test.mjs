@@ -650,3 +650,12 @@ test("extractPdfText decodes Identity-H ToUnicode CMap PDFs (Microsoft Word / Go
   assert.equal(scan.verdict, "BLOCK");
   assert.ok(scan.findings.some((f) => f.id === "attachment_secret_openai_key"));
 });
+
+test("content.js latches blocked attachments across Send/Enter even after Keep editing", () => {
+  const contentJs = fs.readFileSync(path.join(process.cwd(), "content.js"), "utf8");
+  assert.ok(contentJs.includes("let blockedAttachmentNames = new Set();"));
+  assert.ok(contentJs.includes("if (blockedAttachmentNames.size > 0)"));
+  assert.ok(contentJs.includes("attachment_still_blocked"));
+  assert.ok(contentJs.includes("I removed the file"));
+  assert.ok(contentJs.includes("blockedAttachmentNames.clear();"));
+});
