@@ -193,11 +193,19 @@
       enabled: isActive(),
       checkedAt: new Date().toISOString(),
     });
-    chrome.storage.local.get({ afw_health: {} }, (res) => {
-      const map = Object.assign({}, res.afw_health || {});
-      map[provider.id] = entry;
-      chrome.storage.local.set({ afw_health: map });
-    });
+    try {
+      chrome.storage.local.get({ afw_health: {} }, (res) => {
+        try {
+          const map = Object.assign({}, (res && res.afw_health) || {});
+          map[provider.id] = entry;
+          chrome.storage.local.set({ afw_health: map });
+        } catch {
+          // Ignore invalidated extension context after reload/update.
+        }
+      });
+    } catch {
+      // Ignore invalidated extension context after reload/update.
+    }
 
     if (prefs.syncLocalEngine && typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.sendMessage) {
       try {
