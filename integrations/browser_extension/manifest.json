@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AgentFirewall",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Local-first prompt, URL, and attachment safety guard for ChatGPT, Claude, Gemini, and consumer Copilot. No API keys required.",
   "icons": {
     "16": "icons/icon-16.png",
