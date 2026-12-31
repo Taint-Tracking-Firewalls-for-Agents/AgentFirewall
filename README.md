@@ -153,7 +153,7 @@ Running `v2` (`stage2`) against an unseen seed (`--seed 9999`) also produced **0
 - **Test suites:**
   - **Python:** **481/481 passed, 0 failed, 0 skipped** on Windows 10/11 x64 (incl. all 9 live threat-intel feeds and `tests/test_v2_1_prep.py`); `477/477` verified on Ubuntu 24.04/WSL2 prior to PR #27 (CI runs on both Ubuntu and Windows).
   - **Dashboard (Vitest):** `24/24 passed` (`0` warnings).
-  - **MV3 Browser Extension:** `23/23 passed` + live signed-in Chrome `159.0.8154.113` acceptance across ChatGPT, Claude, Gemini, and Copilot (`copilot.com`) + Edge install. **Live on the [Chrome Web Store](https://chromewebstore.google.com/detail/agentfirewall-guard-for-c/jcldobkfcieedfigjmpafenaachfjlei)** (`v2.0.0` published; `v2.1.0` adds local `.pdf` text scanning and the shorter `AgentFirewall` name).
+  - **MV3 Browser Extension:** `25/25 passed` + live signed-in Chrome `159.0.8154.113` acceptance across ChatGPT, Claude, Gemini, and Copilot (`copilot.com`) + Edge install. **Live on the [Chrome Web Store](https://chromewebstore.google.com/detail/agentfirewall-guard-for-c/jcldobkfcieedfigjmpafenaachfjlei)** as **`AgentFirewall`** (`v2.1.0` published; `v2.1.1` adds Word/Docs/Preview `/ToUnicode` CMap `.pdf` decoding, fail-closed Send/Enter latch on blocked attachments, and reload-safe health reporting).
 
 ---
 
@@ -263,7 +263,7 @@ AgentFirewall/
 │   └── redteam/              # Adversarial mutation fuzzer
 ├── integrations/
 │   ├── antigravity/          # Verified PreToolUse hook & MCP config
-│   ├── browser_extension/    # MV3 Consumer AI Guard (Chrome & Edge, 23/23 tests)
+│   ├── browser_extension/    # MV3 Consumer AI Guard (Chrome & Edge, 25/25 tests)
 │   ├── claude-code/          # Optional hook helper
 │   └── cursor/               # Optional hook helper
 ├── dashboard/                # Primary Next.js 16 Command Center (BFF auth, 24/24 Vitest)
