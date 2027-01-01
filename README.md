@@ -241,22 +241,25 @@ All core checks, benchmarks, and the dashboard run offline with zero API keys. O
 
 ## What It Protects Against
 
-A quick summary of the threats AgentFirewall covers across both the agent runtime and browser extension (full matrix in [docs/v2/THREAT_MODEL_V2.md](docs/v2/THREAT_MODEL_V2.md)):
+A plain-English summary of what AgentFirewall covers across AI agents and everyday browser chats (full technical matrix in [docs/v2/THREAT_MODEL_V2.md](docs/v2/THREAT_MODEL_V2.md)):
 
-| Threat Category | Covered? | Where It Runs | How It Is Handled |
+| Threat | Covered | Where | What It Does |
 | :--- | :---: | :--- | :--- |
-| **Indirect & direct prompt injection** | Yes | Engine, MCP proxy, hooks, Extension | Taints `UNTRUSTED` external content and enforces deterministic `ALLOW` / `ASK` / `BLOCK` rules before tool calls run |
-| **Unauthorized / dangerous tool calls** | Yes | Engine, MCP proxy, hooks | Hard-blocks tainted `run_shell` / `delete_file`, fails closed on unlisted MCP tools, enforces step/duration budgets |
-| **Secret, API key & PII leaks** | Yes | Tool outputs, audit logs, Extension | Redacts secrets in outputs/logs; blocks API keys, credit cards (Luhn), SSNs, and sensitive files in browser AI chats |
-| **Document upload leaks (`.docx`, `.pdf`)** | Yes | Browser Extension (local) | Extracts and scans `.docx` XML and `.pdf` text (incl. `/ToUnicode` CMap PDFs) before sending; blocks `.env`, `.pem`, `.key` by name |
-| **Hidden encodings & phishing URLs** | Yes | Browser Extension (local) | Flags suspicious URLs, zero-width characters, homoglyphs, and base64 payloads inside prompts |
-| **Device privacy spying** | Yes | Engine + OS isolation | Default `BLOCK` on clipboard/keylogging; default `ASK` with expiring grants on camera/mic/screenshots |
-| **SSRF & DNS rebinding** | Yes | Security Engine, HTTP MCP, feeds | Blocks private/loopback/link-local IPs with pre-connect DNS IP pinning and `allow_redirects=False` |
-| **Path traversal & symlink escapes** | Yes | Provenance, workspace scope | Normalizes POSIX paths, rejects `../` aliases, dot-segments, and parent-directory symlinks |
-| **Approval replay & log tampering** | Yes | Security Engine, Dashboard | Single-use nonces bound to `args_sha256` + `policy_sha256`, anti-self-approval, HMAC-SHA256 chained audit logs |
-| **RAG / threat-intel poisoning** | Mitigated | Intel KB, RAG (`ADV`) | Labels external evidence `UNTRUSTED` with `can_authorize: false`; advisory signals never override `BLOCK` |
-| **SQL injection (database queries)** | No | Out of scope | AgentFirewall governs AI tool boundaries, not SQL queries — use parameterized queries and a DB/web WAF |
-| **Malware / antivirus / phishing sites** | No | Out of scope | Not a replacement for endpoint antivirus or browser Safe Browsing |
+| **Prompt injection** | Yes | Agents & Browser | Marks outside content (emails, webpages, docs) as untrusted and stops it from triggering risky actions |
+| **Dangerous agent actions** | Yes | Agents | Blocks or asks before an agent runs shell commands, deletes files, or calls unknown tools |
+| **Leaking secrets & personal info** | Yes | Agents & Browser | Blocks or redacts API keys, passwords, credit cards, and SSNs before they leave your device or enter logs |
+| **Risky file uploads** | Yes | Browser | Scans `.docx` and `.pdf` text locally before upload and blocks key/config files (`.env`, `.pem`, `.key`) by name |
+| **Suspicious links & hidden text** | Yes | Browser | Flags risky URLs, invisible characters, look-alike letters, and encoded payloads inside prompts |
+| **Device privacy access** | Yes | Agents | Blocks clipboard reads by default; asks with expiring permission before accessing camera, mic, or screen |
+| **Internal network access (SSRF)** | Yes | Agents | Stops proxied agent requests from reaching `localhost` or private internal IP addresses |
+| **Escaping allowed folders** | Yes | Agents | Blocks `../` path traversal and symlink tricks outside the workspace folder |
+| **Fake approvals & edited logs** | Yes | Agents | Makes approvals single-use and tamper-checks history logs so edits are detected |
+| **Poisoned external feeds** | Partial | Agents | External security intel is advisory only — it can never approve an action or override a `BLOCK` |
+
+**Not covered (out of scope):**
+- **SQL injection:** AgentFirewall guards AI tool actions, not database queries. Use parameterized queries and a DB/web WAF.
+- **Malware & general phishing sites:** Not a replacement for antivirus (e.g., Windows Defender) or browser Safe Browsing.
+- **Unproxied apps, macOS & native mobile apps:** Only protects traffic routed through AgentFirewall or the supported browser extension.
 
 ---
 
