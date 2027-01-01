@@ -128,7 +128,7 @@ export default function DemoPage() {
         </div>
         <p className="text-[13px]" style={{ color: "var(--muted)" }}>{scenario.summary}</p>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-col items-stretch gap-2 md:flex-row md:flex-wrap md:items-center md:gap-3">
           {scenario.nodes.map((node, idx) => {
             const active = node.id === selected.id;
             const color =
@@ -146,7 +146,7 @@ export default function DemoPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedId(node.id)}
-                  className="px-4 py-3 rounded-xl border text-[12px] font-semibold cursor-pointer text-left min-w-[165px]"
+                  className="w-full md:w-auto px-4 py-3 rounded-xl border text-[12px] font-semibold cursor-pointer text-left md:min-w-[165px]"
                   style={{
                     backgroundColor: active ? "var(--panel-alt)" : "var(--panel)",
                     borderColor: color,
@@ -157,7 +157,10 @@ export default function DemoPage() {
                   <div className="text-[10px] mt-1 font-mono" style={{ color }}>{node.trust}</div>
                 </button>
                 {idx < scenario.nodes.length - 1 && (
-                  <span style={{ color: "var(--muted)" }}>→</span>
+                  <>
+                    <span className="md:hidden text-center text-[13px] leading-none" style={{ color: "var(--muted)" }}>↓</span>
+                    <span className="hidden md:inline" style={{ color: "var(--muted)" }}>→</span>
+                  </>
                 )}
               </React.Fragment>
             );
@@ -182,12 +185,12 @@ export default function DemoPage() {
                     ? "var(--sec-ask)"
                     : "var(--sec-block)";
               return (
-                <div key={i} className="afw-alt p-3 flex items-center justify-between gap-2">
-                  <div>
+                <div key={i} className="afw-alt p-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
                     <span className="text-[11px] font-mono mr-2" style={{ color: "var(--muted)" }}>{d.time}</span>
                     <strong>{d.tool}</strong> — <span style={{ color: "var(--muted)" }}>{d.reason}</span>
                   </div>
-                  <span className="px-2 py-0.5 rounded border text-[10px] font-bold" style={{ color: c, borderColor: c }}>
+                  <span className="shrink-0 px-2 py-0.5 rounded border text-[10px] font-bold" style={{ color: c, borderColor: c }}>
                     {d.verdict}
                   </span>
                 </div>
