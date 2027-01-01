@@ -71,7 +71,7 @@ export default function DocsPage() {
           </li>
           <li>
             <strong>Click Load unpacked</strong> and choose the folder:
-            <pre className="afw-alt mt-1.5 p-3 overflow-x-auto text-[12px]">integrations/browser_extension</pre>
+            <pre className="afw-alt mt-1.5 p-3 whitespace-pre-wrap break-all text-[12px]">integrations/browser_extension</pre>
           </li>
           <li>
             <strong>Open any supported AI chat.</strong> Click the AgentFirewall icon — it shows <strong>Protected</strong>. No sign-in or API key required.
@@ -96,7 +96,7 @@ export default function DocsPage() {
         <div className="space-y-3">
           <div>
             <div className="font-semibold mb-1">1. Install from GitHub Releases (not yet on PyPI) &amp; initialize</div>
-            <pre className="afw-alt p-3 overflow-x-auto text-[12px]">{`# Option A: verified v2.0.0 wheel from GitHub Releases
+            <pre className="afw-alt p-3 whitespace-pre-wrap break-all text-[12px]">{`# Option A: verified v2.0.0 wheel from GitHub Releases
 pip install https://github.com/Taint-Tracking-Firewalls-for-Agents/AgentFirewall/releases/download/v2.0.0/agentfirewall-2.0.0-py3-none-any.whl
 
 # Option B: install from source
@@ -111,11 +111,11 @@ agentfirewall doctor`}</pre>
           </div>
           <div>
             <div className="font-semibold mb-1">2. Start the Security Engine (localhost only)</div>
-            <pre className="afw-alt p-3 overflow-x-auto text-[12px]">{`agentfirewall engine --production`}</pre>
+            <pre className="afw-alt p-3 whitespace-pre-wrap break-all text-[12px]">{`agentfirewall engine --production`}</pre>
           </div>
           <div>
             <div className="font-semibold mb-1">3. Wrap your stdio MCP server config</div>
-            <pre className="afw-alt p-3 overflow-x-auto text-[12px]">{`agentfirewall wrap --dry-run
+            <pre className="afw-alt p-3 whitespace-pre-wrap break-all text-[12px]">{`agentfirewall wrap --dry-run
 agentfirewall wrap --config .mcp.json --yes
 agentfirewall status`}</pre>
             <p className="text-[12px] mt-1" style={{ color: "var(--muted)" }}>
@@ -135,7 +135,7 @@ agentfirewall status`}</pre>
           </a>
           . The EXE is currently <strong>unsigned</strong> (no Microsoft Authenticode publisher signature yet — SHA-256 checksums and Ed25519 release manifests verify file integrity only, not OS publisher identity). Verify its checksum before running:
         </p>
-        <pre className="afw-alt p-3 overflow-x-auto text-[12px]">{`Get-FileHash -Algorithm SHA256 agentfirewall.exe
+        <pre className="afw-alt p-3 whitespace-pre-wrap break-all text-[12px]">{`Get-FileHash -Algorithm SHA256 agentfirewall.exe
 .\\agentfirewall.exe self-test`}</pre>
       </section>
 
@@ -144,7 +144,7 @@ agentfirewall status`}</pre>
         <section className="afw-card p-5 space-y-2.5 text-[12px]">
           <h3 className="text-[15px] font-bold">Local Command Center Dashboard</h3>
           <p style={{ color: "var(--muted)" }}>Connects to the engine strictly through server-side Next.js API routes (no tokens in browser JS).</p>
-          <pre className="afw-alt p-3 overflow-x-auto">{`cd dashboard
+          <pre className="afw-alt p-3 whitespace-pre-wrap break-all">{`cd dashboard
 cp .env.example .env.local
 npm install && npm run dev`}</pre>
         </section>
@@ -152,7 +152,7 @@ npm install && npm run dev`}</pre>
         <section className="afw-card p-5 space-y-2.5 text-[12px]">
           <h3 className="text-[15px] font-bold">Optional Threat Intel (9 Feeds)</h3>
           <p style={{ color: "var(--muted)" }}>Offline-first and advisory-only — never overrides deterministic <strong>ALLOW / ASK / BLOCK</strong>.</p>
-          <pre className="afw-alt p-3 overflow-x-auto">{`agentfirewall intel-sync --dry-run
+          <pre className="afw-alt p-3 whitespace-pre-wrap break-all">{`agentfirewall intel-sync --dry-run
 agentfirewall intel-health`}</pre>
         </section>
       </div>
