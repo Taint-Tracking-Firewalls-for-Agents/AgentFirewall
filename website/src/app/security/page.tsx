@@ -44,23 +44,48 @@ export default function SecurityPage() {
         </p>
       </section>
 
-      <section className="afw-card p-6 space-y-3">
+      <section className="afw-card p-5 sm:p-6 space-y-3">
         <h2 className="text-xl font-bold">Enforcement Boundary Matrix</h2>
-        <div className="overflow-x-auto">
+
+        {/* Mobile stacked cards */}
+        <div className="space-y-3 md:hidden">
+          {BOUNDARIES.map((b) => (
+            <div key={b.surface} className="afw-alt p-3.5 space-y-1.5 text-[12px]">
+              <div className="font-semibold leading-snug">{b.surface}</div>
+              <span
+                className="inline-block font-mono text-[11px] px-2 py-0.5 rounded border"
+                style={{ borderColor: "var(--line-strong)", color: "var(--ink)", backgroundColor: "var(--panel)" }}
+              >
+                {b.status}
+              </span>
+              <p className="leading-relaxed" style={{ color: "var(--muted)" }}>{b.note}</p>
+            </div>
+          ))}
+        </div>
+
+        {/* Desktop table */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-[12px] border-collapse">
             <thead>
               <tr className="border-b text-[11px] uppercase tracking-wider" style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
-                <th className="py-2 pr-3">Surface</th>
-                <th className="py-2 pr-3">Classification</th>
+                <th className="py-2 pr-4 w-[30%]">Surface</th>
+                <th className="py-2 pr-4 w-[24%]">Classification</th>
                 <th className="py-2">Notes</th>
               </tr>
             </thead>
             <tbody>
               {BOUNDARIES.map((b) => (
-                <tr key={b.surface} className="border-b last:border-b-0" style={{ borderColor: "var(--line)" }}>
-                  <td className="py-2.5 pr-3 font-medium">{b.surface}</td>
-                  <td className="py-2.5 pr-3 font-mono text-[11px] whitespace-nowrap">{b.status}</td>
-                  <td className="py-2.5" style={{ color: "var(--muted)" }}>{b.note}</td>
+                <tr key={b.surface} className="border-b last:border-b-0 align-top" style={{ borderColor: "var(--line)" }}>
+                  <td className="py-3 pr-4 font-medium">{b.surface}</td>
+                  <td className="py-3 pr-4">
+                    <span
+                      className="inline-block font-mono text-[11px] px-2 py-0.5 rounded border"
+                      style={{ borderColor: "var(--line-strong)", color: "var(--ink)", backgroundColor: "var(--panel-alt)" }}
+                    >
+                      {b.status}
+                    </span>
+                  </td>
+                  <td className="py-3 leading-relaxed" style={{ color: "var(--muted)" }}>{b.note}</td>
                 </tr>
               ))}
             </tbody>
