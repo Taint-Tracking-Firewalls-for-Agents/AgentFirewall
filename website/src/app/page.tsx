@@ -221,7 +221,7 @@ export default function HomePage() {
 
         {/* Copyable CLI Install Pill */}
         <div className="relative z-10 afw-rise afw-delay-4 inline-flex max-w-full items-center gap-3 px-4 py-2 rounded-lg border text-[12px] font-mono" style={{ backgroundColor: "var(--panel)", borderColor: "var(--line-strong)" }}>
-          <span className="min-w-0 overflow-x-auto whitespace-nowrap text-left" style={{ color: "var(--muted)" }}>{installCmd}</span>
+          <span className="min-w-0 break-all text-left sm:text-center" style={{ color: "var(--muted)" }}>{installCmd}</span>
           <button
             type="button"
             onClick={() => void handleCopy()}
