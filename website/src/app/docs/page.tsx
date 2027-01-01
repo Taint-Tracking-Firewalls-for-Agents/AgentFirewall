@@ -54,6 +54,9 @@ export default function DocsPage() {
           </a>
         </div>
 
+        <div className="font-semibold text-[12px] uppercase tracking-wider pt-2" style={{ color: "var(--muted)" }}>
+          Manual / Developer install (optional)
+        </div>
         <ol className="space-y-3 list-decimal list-inside">
           <li>
             <strong>Open Extensions Manager:</strong>
