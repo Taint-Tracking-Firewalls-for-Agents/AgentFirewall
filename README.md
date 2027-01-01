@@ -153,7 +153,7 @@ Running `v2` (`stage2`) against an unseen seed (`--seed 9999`) also produced **0
 - **Test suites:**
   - **Python:** **481/481 passed, 0 failed, 0 skipped** on Windows 10/11 x64 (incl. all 9 live threat-intel feeds and `tests/test_v2_1_prep.py`); `477/477` verified on Ubuntu 24.04/WSL2 prior to PR #27 (CI runs on both Ubuntu and Windows).
   - **Dashboard (Vitest):** `24/24 passed` (`0` warnings).
-  - **MV3 Browser Extension:** `25/25 passed` + live signed-in Chrome `159.0.8154.113` acceptance across ChatGPT, Claude, Gemini, and Copilot (`copilot.com`) + Edge install. **Live on the [Chrome Web Store](https://chromewebstore.google.com/detail/agentfirewall-guard-for-c/jcldobkfcieedfigjmpafenaachfjlei)** as **`AgentFirewall`** (`v2.1.0` published; `v2.1.1` adds Word/Docs/Preview `/ToUnicode` CMap `.pdf` decoding, fail-closed Send/Enter latch on blocked attachments, and reload-safe health reporting).
+  - **MV3 Browser Extension:** `25/25 passed` + live signed-in Chrome `159.0.8154.113` acceptance across ChatGPT, Claude, Gemini, and Copilot (`copilot.com`) + Edge install. **Live on the [Chrome Web Store](https://chromewebstore.google.com/detail/agentfirewall-guard-for-c/jcldobkfcieedfigjmpafenaachfjlei)** as **`AgentFirewall`** (`v2.1.1` live, incl. Word/Docs/Preview `/ToUnicode` CMap `.pdf` decoding, fail-closed Send/Enter latch on blocked attachments, and reload-safe health reporting).
 
 ---
 
@@ -239,12 +239,33 @@ All core checks, benchmarks, and the dashboard run offline with zero API keys. O
 
 ---
 
+## What It Protects Against
+
+A quick summary of the threats AgentFirewall covers across both the agent runtime and browser extension (full matrix in [docs/v2/THREAT_MODEL_V2.md](docs/v2/THREAT_MODEL_V2.md)):
+
+| Threat Category | Covered? | Where It Runs | How It Is Handled |
+| :--- | :---: | :--- | :--- |
+| **Indirect & direct prompt injection** | Yes | Engine, MCP proxy, hooks, Extension | Taints `UNTRUSTED` external content and enforces deterministic `ALLOW` / `ASK` / `BLOCK` rules before tool calls run |
+| **Unauthorized / dangerous tool calls** | Yes | Engine, MCP proxy, hooks | Hard-blocks tainted `run_shell` / `delete_file`, fails closed on unlisted MCP tools, enforces step/duration budgets |
+| **Secret, API key & PII leaks** | Yes | Tool outputs, audit logs, Extension | Redacts secrets in outputs/logs; blocks API keys, credit cards (Luhn), SSNs, and sensitive files in browser AI chats |
+| **Document upload leaks (`.docx`, `.pdf`)** | Yes | Browser Extension (local) | Extracts and scans `.docx` XML and `.pdf` text (incl. `/ToUnicode` CMap PDFs) before sending; blocks `.env`, `.pem`, `.key` by name |
+| **Hidden encodings & phishing URLs** | Yes | Browser Extension (local) | Flags suspicious URLs, zero-width characters, homoglyphs, and base64 payloads inside prompts |
+| **Device privacy spying** | Yes | Engine + OS isolation | Default `BLOCK` on clipboard/keylogging; default `ASK` with expiring grants on camera/mic/screenshots |
+| **SSRF & DNS rebinding** | Yes | Security Engine, HTTP MCP, feeds | Blocks private/loopback/link-local IPs with pre-connect DNS IP pinning and `allow_redirects=False` |
+| **Path traversal & symlink escapes** | Yes | Provenance, workspace scope | Normalizes POSIX paths, rejects `../` aliases, dot-segments, and parent-directory symlinks |
+| **Approval replay & log tampering** | Yes | Security Engine, Dashboard | Single-use nonces bound to `args_sha256` + `policy_sha256`, anti-self-approval, HMAC-SHA256 chained audit logs |
+| **RAG / threat-intel poisoning** | Mitigated | Intel KB, RAG (`ADV`) | Labels external evidence `UNTRUSTED` with `can_authorize: false`; advisory signals never override `BLOCK` |
+| **SQL injection (database queries)** | No | Out of scope | AgentFirewall governs AI tool boundaries, not SQL queries — use parameterized queries and a DB/web WAF |
+| **Malware / antivirus / phishing sites** | No | Out of scope | Not a replacement for endpoint antivirus or browser Safe Browsing |
+
+---
+
 ## Threat Model & Honest Limitations
 
 - **Enforcement boundary:** Protects tool traffic routed through the Security Engine, MCP proxy (`proxy-stdio`), or installed agent hooks, plus supported consumer AI web UIs via the MV3 extension. Unproxied native OS apps, raw SDK calls, and native iOS/Android mobile apps are outside scope (no kernel driver or system service is installed).
 - **Platform support:** Verified on Windows 10/11 x64 and Ubuntu 24.04 / WSL2. macOS is not supported in v2.0.0.
 - **Unsigned Windows binary:** `agentfirewall.exe` carries no Microsoft Authenticode signature (`NotSigned`). SmartScreen may warn; verify checksums in `SHA256SUMS.txt` or install via wheel/source.
-- **Browser editor & attachment limits:** Consumer Microsoft Copilot's rich-text editor blocks automatic deletion of pasted secrets (text is highlighted; press `Ctrl+A` then `Backspace`/`Delete`). `.docx` XML text is extracted and scanned locally (zip-bomb capped at `10 MiB` compressed / `256 KiB` decompressed); `.pdf`, `.pptx`, `.xlsx`, and image attachments are not parsed in-browser, and sensitive extensions (`.env`, `.pem`, `.key`, etc.) are blocked by filename.
+- **Browser editor & attachment limits:** Consumer Microsoft Copilot's rich-text editor blocks automatic deletion of pasted secrets (text is highlighted; press `Ctrl+A` then `Backspace`/`Delete`). `.docx` XML and `.pdf` text (incl. Word/Docs/Preview `/ToUnicode` CMaps) are scanned locally; `.pptx`, `.xlsx`, and image attachments are not parsed in-browser, and sensitive extensions (`.env`, `.pem`, `.key`, etc.) are blocked by filename.
 - **Actions, not factual accuracy:** AgentFirewall governs tool execution and channel provenance, not whether external text is truthful. Security still depends on the host harness labeling external inputs `UNTRUSTED`.
 - **Advisory components & PQC gap:** Threat-intel feeds and ONNX neural RAG never grant permissions or override `BLOCK`. `SLH-DSA` (FIPS 205) is unavailable in `cryptography 51.0.1`.
 - **Live email scanner distinction:** `live_email_listener.py` and the legacy Streamlit inbox view read real IMAP messages when configured, then run tool calls inside the mock `Sandbox`. No real emails are sent and no host commands execute.
