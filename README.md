@@ -256,6 +256,8 @@ A plain-English summary of what AgentFirewall covers across AI agents and everyd
 | **Fake approvals & edited logs** | Yes | Agents | Makes approvals single-use and tamper-checks history logs so edits are detected |
 | **Poisoned external feeds** | Partial | Agents | External security intel is advisory only — it can never approve an action or override a `BLOCK` |
 
+See the default tool-call rules (`read_file`, `search_notes`, `read_webpage`, `write_file`, `send_email`, `http_post`, `run_shell`, `delete_file`, plus `default: ask` / default-deny for unlisted tools) in [`policies/default.yaml`](policies/default.yaml).
+
 **Not covered (out of scope):**
 - **SQL injection:** AgentFirewall guards AI tool actions, not database queries. Use parameterized queries and a DB/web WAF.
 - **Malware & general phishing sites:** Not a replacement for antivirus (e.g., Windows Defender) or browser Safe Browsing.
