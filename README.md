@@ -153,7 +153,7 @@ Running `v2` (`stage2`) against an unseen seed (`--seed 9999`) also produced **0
 - **Test suites:**
   - **Python:** **481/481 passed, 0 failed, 0 skipped** on Windows 10/11 x64 (incl. all 9 live threat-intel feeds and `tests/test_v2_1_prep.py`); `477/477` verified on Ubuntu 24.04/WSL2 prior to PR #27 (CI runs on both Ubuntu and Windows).
   - **Dashboard (Vitest):** `24/24 passed` (`0` warnings).
-  - **MV3 Browser Extension:** `25/25 passed` + live signed-in Chrome `159.0.8154.113` acceptance across ChatGPT, Claude, Gemini, and Copilot (`copilot.com`) + Edge install. **Live on the [Chrome Web Store](https://chromewebstore.google.com/detail/agentfirewall-guard-for-c/jcldobkfcieedfigjmpafenaachfjlei)** as **`AgentFirewall`** (`v2.1.0` published; `v2.1.1` adds Word/Docs/Preview `/ToUnicode` CMap `.pdf` decoding, fail-closed Send/Enter latch on blocked attachments, and reload-safe health reporting).
+  - **MV3 Browser Extension:** `25/25 passed` + live signed-in Chrome `159.0.8154.113` acceptance across ChatGPT, Claude, Gemini, and Copilot (`copilot.com`) + Edge install. **Live on the [Chrome Web Store](https://chromewebstore.google.com/detail/agentfirewall-guard-for-c/jcldobkfcieedfigjmpafenaachfjlei)** as **`AgentFirewall`** (`v2.1.1` live, incl. Word/Docs/Preview `/ToUnicode` CMap `.pdf` decoding, fail-closed Send/Enter latch on blocked attachments, and reload-safe health reporting).
 
 ---
 
@@ -239,12 +239,36 @@ All core checks, benchmarks, and the dashboard run offline with zero API keys. O
 
 ---
 
+## What It Protects Against
+
+A plain-English summary of what AgentFirewall covers across AI agents and everyday browser chats (full technical matrix in [docs/v2/THREAT_MODEL_V2.md](docs/v2/THREAT_MODEL_V2.md)):
+
+| Threat | Covered | Where | What It Does |
+| :--- | :---: | :--- | :--- |
+| **Prompt injection** | Yes | Agents & Browser | Marks outside content (emails, webpages, docs) as untrusted and stops it from triggering risky actions |
+| **Dangerous agent actions** | Yes | Agents | Blocks or asks before an agent runs shell commands, deletes files, or calls unknown tools |
+| **Leaking secrets & personal info** | Yes | Agents & Browser | Blocks or redacts API keys, passwords, credit cards, and SSNs before they leave your device or enter logs |
+| **Risky file uploads** | Yes | Browser | Scans `.docx` and `.pdf` text locally before upload and blocks key/config files (`.env`, `.pem`, `.key`) by name |
+| **Suspicious links & hidden text** | Yes | Browser | Flags risky URLs, invisible characters, look-alike letters, and encoded payloads inside prompts |
+| **Device privacy access** | Yes | Agents | Blocks clipboard reads by default; asks with expiring permission before accessing camera, mic, or screen |
+| **Internal network access (SSRF)** | Yes | Agents | Stops proxied agent requests from reaching `localhost` or private internal IP addresses |
+| **Escaping allowed folders** | Yes | Agents | Blocks `../` path traversal and symlink tricks outside the workspace folder |
+| **Fake approvals & edited logs** | Yes | Agents | Makes approvals single-use and tamper-checks history logs so edits are detected |
+| **Poisoned external feeds** | Partial | Agents | External security intel is advisory only — it can never approve an action or override a `BLOCK` |
+
+**Not covered (out of scope):**
+- **SQL injection:** AgentFirewall guards AI tool actions, not database queries. Use parameterized queries and a DB/web WAF.
+- **Malware & general phishing sites:** Not a replacement for antivirus (e.g., Windows Defender) or browser Safe Browsing.
+- **Unproxied apps, macOS & native mobile apps:** Only protects traffic routed through AgentFirewall or the supported browser extension.
+
+---
+
 ## Threat Model & Honest Limitations
 
 - **Enforcement boundary:** Protects tool traffic routed through the Security Engine, MCP proxy (`proxy-stdio`), or installed agent hooks, plus supported consumer AI web UIs via the MV3 extension. Unproxied native OS apps, raw SDK calls, and native iOS/Android mobile apps are outside scope (no kernel driver or system service is installed).
 - **Platform support:** Verified on Windows 10/11 x64 and Ubuntu 24.04 / WSL2. macOS is not supported in v2.0.0.
 - **Unsigned Windows binary:** `agentfirewall.exe` carries no Microsoft Authenticode signature (`NotSigned`). SmartScreen may warn; verify checksums in `SHA256SUMS.txt` or install via wheel/source.
-- **Browser editor & attachment limits:** Consumer Microsoft Copilot's rich-text editor blocks automatic deletion of pasted secrets (text is highlighted; press `Ctrl+A` then `Backspace`/`Delete`). `.docx` XML text is extracted and scanned locally (zip-bomb capped at `10 MiB` compressed / `256 KiB` decompressed); `.pdf`, `.pptx`, `.xlsx`, and image attachments are not parsed in-browser, and sensitive extensions (`.env`, `.pem`, `.key`, etc.) are blocked by filename.
+- **Browser editor & attachment limits:** Consumer Microsoft Copilot's rich-text editor blocks automatic deletion of pasted secrets (text is highlighted; press `Ctrl+A` then `Backspace`/`Delete`). `.docx` XML and `.pdf` text (incl. Word/Docs/Preview `/ToUnicode` CMaps) are scanned locally; `.pptx`, `.xlsx`, and image attachments are not parsed in-browser, and sensitive extensions (`.env`, `.pem`, `.key`, etc.) are blocked by filename.
 - **Actions, not factual accuracy:** AgentFirewall governs tool execution and channel provenance, not whether external text is truthful. Security still depends on the host harness labeling external inputs `UNTRUSTED`.
 - **Advisory components & PQC gap:** Threat-intel feeds and ONNX neural RAG never grant permissions or override `BLOCK`. `SLH-DSA` (FIPS 205) is unavailable in `cryptography 51.0.1`.
 - **Live email scanner distinction:** `live_email_listener.py` and the legacy Streamlit inbox view read real IMAP messages when configured, then run tool calls inside the mock `Sandbox`. No real emails are sent and no host commands execute.
