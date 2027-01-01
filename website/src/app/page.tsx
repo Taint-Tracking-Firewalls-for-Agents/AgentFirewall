@@ -220,13 +220,13 @@ export default function HomePage() {
         </div>
 
         {/* Copyable CLI Install Pill */}
-        <div className="relative z-10 afw-rise afw-delay-4 inline-flex items-center gap-3 px-4 py-2 rounded-lg border text-[12px] font-mono" style={{ backgroundColor: "var(--panel)", borderColor: "var(--line-strong)" }}>
-          <span style={{ color: "var(--muted)" }}>{installCmd}</span>
+        <div className="relative z-10 afw-rise afw-delay-4 inline-flex max-w-full items-center gap-3 px-4 py-2 rounded-lg border text-[12px] font-mono" style={{ backgroundColor: "var(--panel)", borderColor: "var(--line-strong)" }}>
+          <span className="min-w-0 overflow-x-auto whitespace-nowrap text-left" style={{ color: "var(--muted)" }}>{installCmd}</span>
           <button
             type="button"
             onClick={() => void handleCopy()}
             aria-label="Copy install command"
-            className="p-1 rounded hover:opacity-80 cursor-pointer"
+            className="shrink-0 p-1 rounded hover:opacity-80 cursor-pointer"
           >
             {copied ? (
               <Check className="w-3.5 h-3.5" style={{ color: "var(--sec-allow)" }} />
