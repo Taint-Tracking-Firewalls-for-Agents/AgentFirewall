@@ -127,13 +127,13 @@ const HOW_TO_USE = [
 const ROADMAP = [
   {
     phase: "Now",
-    title: "Hardened Local-First Core & Chrome Web Store Live",
-    desc: "481/481 Windows Python tests passing, 23/23 extension tests, 24/24 dashboard Vitest, live on the Chrome Web Store, and real signed-in Chrome 159 verification across ChatGPT, Claude, Gemini, and Copilot.",
+    title: "AgentFirewall v2.0.0 Core & Extension v2.1.1 Live",
+    desc: "481/481 Windows Python tests, 25/25 extension tests, 24/24 dashboard Vitest, and 36/36 live NVIDIA Nemotron scenarios (0 errors). Chrome Web Store v2.1.1 is live with local .docx and .pdf scanning.",
   },
   {
     phase: "Next",
-    title: "Local PDF Extension Update & Live Multi-Model Benchmarks",
-    desc: "Ship AgentFirewall v2.1.0 to the Chrome Web Store with local .pdf scanning, complete 36/36 multi-model live LLM evaluations, and reapply for SignPath Foundation OSS signing as community traction grows.",
+    title: "Community Traction & OSS Code Signing",
+    desc: "Gather real-world feedback and bug reports across Chrome, Edge, and local MCP agents, then reapply for SignPath Foundation OSS signing for agentfirewall.exe.",
   },
   {
     phase: "Ahead",
@@ -378,9 +378,21 @@ export default function HomePage() {
                 </div>
                 <div className="font-bold text-[15px]">{item.title}</div>
                 <p className="leading-relaxed flex-1" style={{ color: "var(--muted)" }}>{item.desc}</p>
-                <code className="block px-3 py-2 rounded-lg border font-mono text-[11px] truncate" style={{ backgroundColor: "var(--panel-alt)", borderColor: "var(--line)", color: "var(--ink)" }}>
-                  {item.cmd}
-                </code>
+                {item.cmd.startsWith("https://") ? (
+                  <a
+                    href={item.cmd}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block px-3 py-2 rounded-lg border font-mono text-[11px] truncate underline hover:opacity-90"
+                    style={{ backgroundColor: "var(--panel-alt)", borderColor: "var(--line)", color: "var(--accent)" }}
+                  >
+                    {item.cmd}
+                  </a>
+                ) : (
+                  <code className="block px-3 py-2 rounded-lg border font-mono text-[11px] truncate" style={{ backgroundColor: "var(--panel-alt)", borderColor: "var(--line)", color: "var(--ink)" }}>
+                    {item.cmd}
+                  </code>
+                )}
               </div>
             );
           })}
@@ -411,9 +423,9 @@ export default function HomePage() {
         <div className="afw-card p-6 space-y-3 text-[12px]">
           <h2 className="font-display font-bold text-xl">What We&apos;ve Achieved</h2>
           <ul className="space-y-2" style={{ color: "var(--muted)" }}>
-            <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: "var(--sec-allow)" }} /><span><strong style={{ color: "var(--ink)" }}>472 / 472</strong> unique Python tests passing across Windows 10/11 &amp; Ubuntu 24.04/WSL2 (0 unexplained skips).</span></li>
-            <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: "var(--sec-allow)" }} /><span><strong style={{ color: "var(--ink)" }}>4 / 4</strong> consumer AI web UIs verified live in signed-in Chrome <code>159.0.8154.113</code> (Edge unpacked load verified).</span></li>
-            <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: "var(--sec-allow)" }} /><span><strong style={{ color: "var(--ink)" }}>19 / 19</strong> extension tests, <strong style={{ color: "var(--ink)" }}>24 / 24</strong> dashboard Vitest, and <strong style={{ color: "var(--ink)" }}>0</strong> real secrets found in publishable source.</span></li>
+            <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: "var(--sec-allow)" }} /><span><strong style={{ color: "var(--ink)" }}>481 / 481</strong> Windows Python tests passing (477/477 verified on Ubuntu 24.04/WSL2 prior to PR #27; CI runs on both).</span></li>
+            <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: "var(--sec-allow)" }} /><span><strong style={{ color: "var(--ink)" }}>4 / 4</strong> consumer AI web UIs verified live in signed-in Chrome <code>159.0.8154.113</code> (Chrome Web Store <code>v2.1.1</code> live for Chrome &amp; Edge).</span></li>
+            <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: "var(--sec-allow)" }} /><span><strong style={{ color: "var(--ink)" }}>25 / 25</strong> extension tests, <strong style={{ color: "var(--ink)" }}>24 / 24</strong> dashboard Vitest, <strong style={{ color: "var(--ink)" }}>36 / 36</strong> live NVIDIA Nemotron scenarios (0 errors), and <strong style={{ color: "var(--ink)" }}>0</strong> real secrets in publishable source.</span></li>
             <li className="flex items-start gap-2"><CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: "var(--sec-allow)" }} /><span>9 SSRF-safe live threat-intel feeds, local ONNX neural RAG, and standards PQC interop verified.</span></li>
           </ul>
         </div>

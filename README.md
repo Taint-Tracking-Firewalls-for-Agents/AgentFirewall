@@ -25,7 +25,7 @@ AgentFirewall v2.0.0 is an open-source, local-first security layer for AI agents
 | **Provenance Fuzzing (`v2` vs `v1`)** | **0 / 109 bypasses** | Down from 21 bypasses & 6 false blocks in `v1` (`stage2`) |
 | **Guard Overhead** | **0.050 ms / call** | Mean latency across 71 checks (`stage2`) |
 | **Bounded Policy Check** | **0 violations** | Exhaustive simulator model to depth $k = 2$ (4,096 transitions) |
-| **Automated Tests** | **477 Python · 24 Vitest · 21 MV3** | `0` failed, `0` skipped (Windows 10/11 x64 & Ubuntu 24.04 / WSL2) |
+| **Automated Tests** | **481 Python · 24 Vitest · 25 MV3** | `0` failed, `0` skipped (Windows 10/11 x64; `477/477` verified on Ubuntu/WSL2) |
 | **Consumer AI Extension** | **4 / 4 web UIs verified** | Signed-in Chrome `159.0.8154.113` + Edge unpacked load |
 
 *Controlled benchmark results validate policy and provenance mechanics inside a simulated sandbox. They do not guarantee immunity against every prompt-injection attack.*
@@ -293,7 +293,7 @@ AgentFirewall/
 ├── dashboard/                # Primary Next.js 16 Command Center (BFF auth, 24/24 Vitest)
 ├── website/                  # Public website, interactive demo & docs (Vercel)
 ├── benchmarks/               # Scenario suite, fuzzer, bounded verifier & saved reports
-├── tests/                    # 477 Python tests (0 skipped on Win & Ubuntu/WSL2)
+├── tests/                    # 481 Python tests (0 skipped on Windows; CI runs Win & Ubuntu)
 ├── policies/                 # Declarative YAML tool policies (default.yaml)
 ├── deploy/                   # Windows, Linux/WSL2, Docker, nginx mTLS & seccomp configs
 ├── docs/                     # Architecture, threat model, PQC, install, privacy & assets
